@@ -11,9 +11,9 @@ not left to the model.
 | Genie web agent | `web/` (Day 5) |
 | Evals | `evals/` (Day 6) |
 
-> **Status (Day 1, 21 Dec):** token endpoint, data model, loader, all 8 tool schemas, and
-> `search_restaurants` / `get_menu` work end to end. Cart and order tools return `NOT_IMPLEMENTED`
-> until Days 2–3. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> **Status (Day 2, 22 Dec):** token endpoint, web sign-up/login, profile (`/api/me`), and the tools
+> `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart` work end to end (MCP and REST, one cart).
+> Order tools return `NOT_IMPLEMENTED` until Day 3. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
@@ -28,6 +28,23 @@ uvicorn app.main:app --port 8000
 ```
 
 Tests: `pytest -q`
+
+Web app (`web/`, Next.js): `npm install`, then `npm run dev` in `web/`. It uses a built-in mock API by default.
+To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=0` and
+`NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` (the API allows the origins in `CORS_ORIGINS`).
+
+### REST API (used by the web app; same bearer token as `/mcp`)
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/auth/signup {email, password, name}` → `{token}` | Create an account (password ≥ 8 chars) |
+| `POST /api/auth/login {email, password}` → `{token}` | Sign in |
+| `GET /api/me`, `PUT /api/me` | Read / update profile: city, address, diet, allergens, budget |
+| `GET /api/cart` | The cart (same as `view_cart`) |
+| `POST /api/cart/items {dish_id, quantity, mode, clear_cart_first?}` | Same as `add_to_cart` |
+
+Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,
+`CLOSED_RESTAURANT`, `DIFFERENT_RESTAURANT` (409), `QUANTITY_LIMIT`, `UNAUTHENTICATED` (401).
 
 ## Get a test token
 
@@ -80,7 +97,7 @@ Transport **Streamable HTTP**, URL `http://localhost:8000/mcp`, then under *Auth
 |---|---|
 | `search_restaurants` | Filter by text, cuisine, veg, max price, rating, ETA, spice, open now |
 | `get_menu` | A restaurant's dishes; dishes unsafe for the user are hidden (or flagged) |
-| `add_to_cart` | Add / set / remove a dish; rejected if it breaks diet, allergens or budget |
+| `add_to_cart` | Add / set / remove a dish (max 10 each); rejected if it breaks diet or allergens, or the restaurant is closed, in another city, or not the cart's restaurant. Over budget is allowed but flagged |
 | `view_cart` | Cart with total, ETA and violations |
 | `preview_order` | Validates and returns a single-use `confirmation_id` (~5 min) |
 | `place_order` | Needs a valid, unexpired, unused `confirmation_id` for the exact same cart |

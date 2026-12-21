@@ -30,6 +30,7 @@ from app.schemas.tools import (
     TrackOrderOutput,
 )
 from app.services import auth, catalog
+from app.services import cart as cart_service
 from app.services.errors import TwiggyError
 
 INSTRUCTIONS = """Twiggy food ordering tools. Rules:
@@ -139,23 +140,27 @@ async def get_menu(
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=False, openWorldHint=False))
 async def add_to_cart(
     dish_id: str,
-    quantity: Annotated[int, Field(ge=0, le=20, description="With mode='set', 0 removes the dish.")] = 1,
+    quantity: Annotated[int, Field(ge=0, le=10, description="At most 10 of one dish. With mode='set', 0 removes "
+                                                          "the dish.")] = 1,
     mode: Annotated[Literal["increment", "set"], Field(description="'increment' adds to the current "
                                                                     "quantity; 'set' replaces it.")] = "increment",
     clear_cart_first: Annotated[bool, Field(description="Empty the cart first. Required to switch "
                                                         "restaurants.")] = False,
 ) -> AddToCartOutput:
-    """Add, change or remove a dish in the user's cart. Rejected if it breaks diet, allergens or budget."""
-    _current_user_id()
-    _not_yet("Day 2 (22 Dec)")
+    """Add, change or remove a dish in the user's cart.
+
+    Rejected (cart unchanged) if the dish breaks the user's diet or allergens, the restaurant is closed or in
+    another city, or the cart holds another restaurant's dishes (pass clear_cart_first to switch). Going over
+    the budget is allowed but shows as a 'budget' violation, and preview_order will refuse until it is fixed.
+    """
+    return await _run(cart_service.add_to_cart, dish_id, quantity, mode, clear_cart_first)
 
 
 # ---------------------------------------------------------------- 4
 @mcp.tool(annotations=READ_ONLY)
 async def view_cart() -> CartView:
     """The user's current cart with total, ETA and any guardrail violations."""
-    _current_user_id()
-    _not_yet("Day 2 (22 Dec)")
+    return await _run(cart_service.cart_view)
 
 
 # ---------------------------------------------------------------- 5

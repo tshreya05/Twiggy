@@ -26,10 +26,16 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY"))
     gemini_model: str = Field(default="gemini-4-hydrogen", validation_alias="GEMINI_MODEL")
     public_base_url: str = Field(default="http://localhost:8000", validation_alias="PUBLIC_BASE_URL")
+    # Comma-separated web origins allowed to call the REST API (the deployed web URL goes here too).
+    cors_origins: str = Field(default="http://localhost:3000,http://localhost:3001", validation_alias="CORS_ORIGINS")
 
     # Business rules (single source of truth)
     high_value_threshold_inr: int = 2000
     confirmation_ttl_seconds: int = 300
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def sqlalchemy_url(self) -> str:

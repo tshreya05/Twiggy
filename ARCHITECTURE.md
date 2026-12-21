@@ -30,14 +30,15 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/config.py` | Settings from env / `.env`; business constants (Rs 2000 threshold, 5-min confirmation TTL) |
 | `app/db/models.py` | SQLAlchemy schema |
 | `app/data/loader.py` | Loads `data/twiggy_v1` (team dataset v1); maps its field names onto the tables |
-| `app/services/auth.py` | JWT issue/verify, user creation |
+| `app/services/auth.py` | JWT issue/verify, users, sign-up/login (bcrypt), profile updates |
+| `app/services/cart.py` | The cart and its rules; shared by MCP and REST |
 | `app/services/allergens.py` | Allergen vocabulary and synonyms |
 | `app/services/geo.py` | Distance and ETA formula |
 | `app/services/guardrails.py` | Diet and allergen rules per dish; `validate_cart` (Day 3) |
 | `app/services/catalog.py` | Search and menus |
 | `app/schemas/tools.py` | Typed output schemas of the 8 MCP tools |
 | `app/mcp/server.py` | MCP tools, typed inputs, bearer auth |
-| `app/api/` | REST routes incl. `POST /api/eval/token` |
+| `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `cart.py` |
 
 ## Data model
 
@@ -58,9 +59,15 @@ cart/order query filters by it. Someone else's order id returns "not found", so 
 
 ## Auth
 
-`POST /api/eval/token` (and later signup/login) issues an HS256 JWT: `sub` = user id,
+`POST /api/eval/token`, `/api/auth/signup` and `/api/auth/login` issue an HS256 JWT: `sub` = user id,
 `aud` = `twiggy`, `iss` = `twiggy-commerce`, 7-day expiry. `/mcp` checks it on every request
-through the MCP SDK's bearer middleware (`TokenVerifier`). Missing or invalid token → HTTP 401.
+through the MCP SDK's bearer middleware (`TokenVerifier`); the REST routes check the same token.
+Missing or invalid token → HTTP 401.
+
+Passwords are hashed with bcrypt (minimum 8 characters, at most 72 bytes). A login with an unknown
+email returns the same error as a wrong password and still runs a bcrypt check, so neither the
+message nor the timing reveals which emails have accounts. The web app is on another origin in
+development, so CORS allows the origins in `CORS_ORIGINS` (bearer tokens only, no cookies).
 
 ## ETA formula
 
@@ -99,9 +106,16 @@ ETA = 15 + 6 + 5 = **26 min**.
   - unknown diet: reject (fail closed)
 
   Meat comes from veg_type `nonveg`; egg from veg_type `egg` or an `egg` allergen.
-- **Budget and high value** (Day 3): `validate_cart(user, cart)` checks every line for allergens and
-  diet, checks the total against the user's budget (and a per-request `max_total_inr`), and flags
-  totals strictly above Rs 2000. It is called from `add_to_cart`, `preview_order` and `place_order`.
+- **Cart rules** (`app/services/cart.py`, Day 2). `add_to_cart` rejects, leaving the cart unchanged, a dish
+  that breaks the user's allergens or diet, a closed restaurant, a restaurant in another city, a second
+  restaurant (unless `clear_cart_first`), and more than 10 of one dish. `view_cart` re-checks every line
+  each time, because the profile may have changed since a dish was added.
+- **Budget**: going over the profile budget is *not* rejected when adding: it shows as a `budget`
+  violation on the cart. A user may knowingly order more (for example sample intent 5: 10 biryanis on a
+  ₹400 budget must reach the "confirm above ₹2,000" step). `preview_order` (Day 3) decides: it refuses
+  a cart over a budget the user stated in this request (`max_total_inr`), and asks for explicit
+  confirmation of a total over the profile budget.
+- **High value** (Day 3): totals strictly above ₹2,000 need the amount confirmed (`amount_confirmed`).
 - **Closed restaurants** are rejected in the service layer.
 - `get_menu` hides unsafe dishes by default, so the model rarely even sees them.
 

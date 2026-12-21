@@ -6,11 +6,13 @@ REST API and for the MCP server at /mcp.
 
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 import jwt
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.models import User
+from app.db.models import DIETS, User
 from app.services.allergens import canonical_list
 from app.services.errors import TwiggyError
 from app.services.geo import city_centre, normalise_city
@@ -49,5 +51,88 @@ def create_user(db: Session, *, diet: str, allergens: list[str], city: str, budg
                 city=city, lat=centre[0], lng=centre[1], diet=diet, allergens=canonical_list(allergens),
                 default_budget_inr=budget, is_eval_user=is_eval_user)
     db.add(user)
+    db.flush()
+    return user
+
+
+# ---------------------------------------------------------------- accounts (web sign-up / login)
+
+MIN_PASSWORD = 8
+DEFAULT_PROFILE = dict(diet="veg", allergens=[], city="Bengaluru", budget=500)  # edited in onboarding
+
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
+
+
+def check_password(password: str, password_hash: str | None) -> bool:
+    if not password_hash:
+        return False
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("ascii"))
+    except ValueError:
+        return False
+
+
+# Checked when the email is unknown, so a wrong email takes as long as a wrong password.
+_DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt()).decode("ascii")
+
+
+def _validate_password(password: str) -> None:
+    if len(password) < MIN_PASSWORD:
+        raise TwiggyError("WEAK_PASSWORD", f"Passwords need at least {MIN_PASSWORD} characters.", status=422)
+    if len(password.encode("utf-8")) > 72:  # bcrypt's limit
+        raise TwiggyError("WEAK_PASSWORD", "Passwords can be at most 72 bytes long.", status=422)
+
+
+def _normalise_email(email: str) -> str:
+    e = email.strip().lower()
+    if "@" not in e or e.startswith("@") or e.endswith("@") or len(e) > 254:
+        raise TwiggyError("INVALID_EMAIL", "Please enter a valid email address.", status=422)
+    return e
+
+
+def signup(db: Session, *, email: str, password: str, name: str) -> User:
+    email = _normalise_email(email)
+    name = name.strip()
+    if not name:
+        raise TwiggyError("INVALID_NAME", "Please tell us your name.", status=422)
+    _validate_password(password)
+    if db.scalar(select(User.id).where(func.lower(User.email) == email)) is not None:
+        raise TwiggyError("EMAIL_TAKEN", "An account with this email already exists. Sign in instead.", status=409)
+    return create_user(db, email=email, password_hash=hash_password(password), name=name[:120],
+                       **DEFAULT_PROFILE)
+
+
+def login(db: Session, *, email: str, password: str) -> User:
+    user = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+    # Same message, and a bcrypt check either way, whether the email or the password is wrong.
+    ok = check_password(password, user.password_hash if user else _DUMMY_HASH)
+    if user is None or not ok:
+        raise TwiggyError("INVALID_CREDENTIALS", "That email and password don't match.", status=401)
+    return user
+
+
+def update_profile(db: Session, user: User, *, name: str | None, city: str, address: str | None, diet: str,
+                   allergens: list[str], budget: int) -> User:
+    if diet not in DIETS:
+        raise TwiggyError("INVALID_DIET", f"Diet must be one of {', '.join(DIETS)}.", status=422)
+    if budget <= 0:
+        raise TwiggyError("INVALID_BUDGET", "Budget must be greater than 0.", status=422)
+    city = normalise_city(city)
+    centre = city_centre(city)
+    if centre is None:
+        raise TwiggyError("UNKNOWN_CITY", f"Twiggy does not deliver in '{city}' yet", status=422)
+    if city != user.city:
+        # A cart from another city can't be delivered here.
+        from app.services.cart import clear_cart
+        clear_cart(db, user)
+        user.lat, user.lng = centre
+    user.city = city
+    user.name = (name or "").strip()[:120] or None
+    user.address = (address or "").strip()[:500] or f"{city} (city centre)"
+    user.diet = diet
+    user.allergens = canonical_list(allergens)
+    user.default_budget_inr = budget
     db.flush()
     return user

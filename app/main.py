@@ -6,9 +6,13 @@ Run locally:  uvicorn app.main:app --reload
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api import account, cart
 from app.api import eval as eval_api
+from app.config import get_settings
 from app.data.loader import ensure_seeded
 from app.mcp.server import build_mcp_app, mcp
 from app.services.errors import TwiggyError
@@ -23,12 +27,31 @@ async def lifespan(_: FastAPI):
         yield
 
 
-app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Commerce API", version="0.2.0", lifespan=lifespan)
+
+# The web app (Next.js, another origin in development) calls the REST API with a bearer token; no cookies.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origin_list,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    allow_credentials=False,
+)
 
 
 @app.exception_handler(TwiggyError)
 async def twiggy_error_handler(_: Request, exc: TwiggyError):
     return JSONResponse(status_code=exc.status, content={"error": exc.code, "message": exc.message})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(_: Request, exc: RequestValidationError):
+    """Same {error, message} shape as every other API error, so the web app can show `message`."""
+    first = exc.errors()[0] if exc.errors() else {}
+    where = ".".join(str(x) for x in first.get("loc", ()) if x != "body")
+    msg = first.get("msg", "Invalid request")
+    return JSONResponse(status_code=422, content={"error": "INVALID_REQUEST",
+                                                  "message": f"{where}: {msg}" if where else msg})
 
 
 @app.get("/health")
@@ -37,6 +60,8 @@ def health():
 
 
 app.include_router(eval_api.router)
+app.include_router(account.router)
+app.include_router(cart.router)
 
 # Last: the MCP app answers /mcp; FastAPI routes above take precedence for everything else.
 app.mount("/", mcp_app)
