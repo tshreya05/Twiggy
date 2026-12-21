@@ -27,14 +27,19 @@ async def lifespan(_: FastAPI):
         yield
 
 
-app = FastAPI(title="Twiggy Commerce API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Commerce API", version="0.4.0", lifespan=lifespan)
 
 # The web app (Next.js, another origin in development) calls the REST API with a bearer token; no cookies.
+# Browser-based MCP clients (MCP Inspector at localhost:6274) call /mcp directly, so any localhost port is
+# allowed too. Safe because auth is a bearer token in a header, never a cookie.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id",
+                   "Last-Event-ID"],
+    expose_headers=["Mcp-Session-Id", "WWW-Authenticate"],
     allow_credentials=False,
 )
 

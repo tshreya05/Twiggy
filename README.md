@@ -11,9 +11,9 @@ not left to the model.
 | Genie web agent | `web/` (Day 5) |
 | Evals | `evals/` (Day 6) |
 
-> **Status (Day 3, 23 Dec):** all 8 MCP tools work end to end: search, menu, cart, preview with a
+> **Status (Day 4, 24 Dec):** all 8 MCP tools work end to end: search, menu, cart, preview with a
 > single-use confirmation, place, track (simulated progress), cancel. Web sign-up/login, profile, cart and
-> orders (with a live status stream) are on the REST API. The Genie chat agent comes on Day 5. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> orders (with a live status stream) are on the REST API. Checked with real MCP clients; the Genie chat agent comes on Day 5. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
@@ -66,34 +66,42 @@ curl -X POST http://localhost:8000/api/eval/token \
 
 ## Connect an MCP client
 
-Server URL: `http://localhost:8000/mcp` (or the deployed URL + `/mcp`)
-Header: `Authorization: Bearer <token>`
+Server URL: `http://localhost:8000/mcp` (or the deployed URL + `/mcp`), header `Authorization: Bearer <token>`.
 
-**MCP Inspector**
+The quickest way: with the server running, this prints the settings below already filled in with a
+fresh test token:
 
 ```bash
-npx @modelcontextprotocol/inspector
+python scripts/client_config.py                      # veg, peanut allergy, Pune, ₹500
+python scripts/client_config.py --diet nonveg --allergens shellfish --city Chennai --budget 800
 ```
 
-Transport **Streamable HTTP**, URL `http://localhost:8000/mcp`, then under *Authentication* add header
-`Authorization` = `Bearer <token>`. Connect → Tools → List Tools.
+**MCP Inspector**: `npx @modelcontextprotocol/inspector`, transport **Streamable HTTP**, URL
+`http://localhost:8000/mcp`, then under *Authentication* add the header `Authorization` =
+`Bearer <token>`. Connect → Tools → List Tools. (The server allows Inspector's browser origin.)
 
-**Claude Desktop / Cursor** — add to the client's MCP config:
+**Cursor**: in `~/.cursor/mcp.json`:
 
 ```json
-{
-  "mcpServers": {
-    "twiggy": {
-      "url": "http://localhost:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
+{ "mcpServers": { "twiggy": { "url": "http://localhost:8000/mcp",
+                              "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-(Clients that only speak stdio can use `npx mcp-remote http://localhost:8000/mcp --header "Authorization: Bearer <token>"`.)
+**Claude Desktop**: its config file only starts local servers, so use the `mcp-remote` bridge
+(Settings → Developer → Edit Config, then restart Claude):
 
-**Smoke test with the Python SDK client:** `python scripts/mcp_smoke.py http://localhost:8000`
+```json
+{ "mcpServers": { "twiggy": {
+    "command": "npx",
+    "args": ["-y", "mcp-remote", "http://localhost:8000/mcp", "--header", "Authorization:${TWIGGY_AUTH}", "--allow-http"],
+    "env": { "TWIGGY_AUTH": "Bearer <token>" } } } }
+```
+
+(The token sits in `env` because Windows splits arguments on the space in `Bearer <token>`.
+`--allow-http` is only needed for a local `http://` URL.)
+
+**Smoke test with the Python SDK client:** `python scripts/mcp_smoke.py http://localhost:8000` runs
+search → menu → refused peanut dish → add → preview → place → track → cancel.
 
 ## MCP tools
 
@@ -101,7 +109,7 @@ Transport **Streamable HTTP**, URL `http://localhost:8000/mcp`, then under *Auth
 |---|---|
 | `search_restaurants` | Filter by text, cuisine, veg, max price, rating, ETA, spice, open now |
 | `get_menu` | A restaurant's dishes; dishes unsafe for the user are hidden (or flagged) |
-| `add_to_cart` | Add / set / remove a dish (max 10 each); rejected if it breaks diet or allergens, or the restaurant is closed, in another city, or not the cart's restaurant. Over budget is allowed but flagged |
+| `add_to_cart` | Add / set / remove a dish (max 10 each); rejected if it breaks diet or allergens, or the restaurant is closed, in another city, or not the cart's restaurant. Over budget is allowed but flagged, and preview then asks for the amount to be confirmed |
 | `view_cart` | Cart with total, ETA and violations |
 | `preview_order` | Validates and returns a single-use `confirmation_id` (~5 min) |
 | `place_order` | Needs a valid, unexpired, unused `confirmation_id` for the exact same cart |
