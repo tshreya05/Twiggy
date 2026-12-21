@@ -41,22 +41,26 @@ html {
 
 /* Scroll areas inside the app: no visible bar at rest, a thin one while hovered. Wheel, touch and
    keyboard scrolling work as usual. */
+/* The scrollbar's space is always reserved, and only its colour changes on hover,
+   so the content never shifts when the pointer moves over it. */
 .quiet-scroll {
-  scrollbar-width: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 150ms;
 }
 .quiet-scroll:hover {
-  scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
 }
 .quiet-scroll::-webkit-scrollbar {
-  width: 0;
-}
-.quiet-scroll:hover::-webkit-scrollbar {
   width: 6px;
 }
 .quiet-scroll::-webkit-scrollbar-thumb {
-  background: var(--rule);
+  background: transparent;
   border-radius: 3px;
+}
+.quiet-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--rule);
 }
 
 body {
