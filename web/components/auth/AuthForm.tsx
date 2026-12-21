@@ -13,7 +13,7 @@ type Mode = "login" | "signup";
 type Field = "name" | "email" | "password";
 
 const inputClass =
-  "min-h-11 w-full rounded-sm border border-rule bg-paper px-3 text-[15px] text-ink focus:border-ink";
+  "min-h-12 w-full rounded-sm border border-rule bg-paper px-3.5 text-[16px] text-ink placeholder:text-ink-3 focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)] focus:outline-none";
 
 function TextField(props: {
   id: Field;
@@ -83,10 +83,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-6">
-      <h1 className="font-display text-[28px] leading-tight text-ink">
-        {signup ? "Create your account" : "Sign in"}
-      </h1>
+    <div className="flex w-full max-w-sm flex-col gap-7">
+      <div className="flex flex-col gap-2">
+        <h1 className="font-display text-[36px] leading-tight text-ink">
+          {signup ? "Pull up a chair." : "Welcome back."}
+        </h1>
+        <p className="text-[15px] text-ink-2">
+          {signup
+            ? "Create your account, tell Genie how you eat, and you're ready to order."
+            : "Sign in and Genie will pick up where you left off."}
+        </p>
+      </div>
       {expired && !signup && <Notice>Your session ended. Please sign in again.</Notice>}
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         {signup && (
@@ -103,7 +110,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           onChange={setPassword}
         />
         {serverError && <Notice tone="error">{serverError}</Notice>}
-        <Button type="submit" disabled={busy} className="min-h-11">
+        <Button type="submit" disabled={busy} className="mt-1 min-h-12 text-[15px]">
           {busy ? "One moment" : signup ? "Create account" : "Sign in"}
         </Button>
       </form>

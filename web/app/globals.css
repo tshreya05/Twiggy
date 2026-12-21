@@ -144,3 +144,12 @@ select,
     animation: none;
   }
 }
+
+/* Keep browser autofill on the paper colour instead of the default blue. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--paper) inset;
+  caret-color: var(--ink);
+}

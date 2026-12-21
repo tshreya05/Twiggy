@@ -8,7 +8,7 @@ Next.js 15 (App Router), React 19, TypeScript (strict) and Tailwind CSS 4. It li
 npm i && npm run dev
 ```
 
-Open http://localhost:3000. Other scripts: `npm run build`, `npm start`, `npm run lint`.
+Open http://localhost:3001. Other scripts: `npm run build`, `npm start`, `npm run lint`.
 
 ## Tests
 
@@ -31,7 +31,7 @@ To use the real backend: set `NEXT_PUBLIC_USE_MOCK=0` and, if the backend is on 
 
 ## Demo login
 
-With the mock on, open http://localhost:3000. You are sent to `/login`. Sign in with any email and a password of 6 or more characters (for example `asha@example.com` / `secret1`). A shorter password is rejected with a message. The mock signs you in as the demo profile: Asha, vegetarian, peanut allergy, budget ₹500, Pune. On `/signup` the name you type replaces "Asha".
+With the mock on, open http://localhost:3001. You are sent to `/login`. Sign in with any email and a password of 6 or more characters (for example `asha@example.com` / `secret1`). A shorter password is rejected with a message. The mock signs you in as the demo profile: Asha, vegetarian, peanut allergy, budget ₹500, Pune. On `/signup` the name you type replaces "Asha".
 
 Mock data is kept in `localStorage` under `genie.mock.v1`. Clear it (or the site data) to reset the cart and orders.
 
