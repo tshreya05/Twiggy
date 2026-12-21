@@ -13,8 +13,8 @@ not left to the model.
 
 > **Status (Day 1, 21 Dec):** token endpoint, data model, loader, all 8 tool schemas, and
 > `search_restaurants` / `get_menu` work end to end. Cart and order tools return `NOT_IMPLEMENTED`
-> until Days 2–3. The dataset is a **synthetic stand-in** (15 restaurants, 300 dishes) until Twiggy's
-> official dataset arrives.
+> until Days 2–3. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ curl -X POST http://localhost:8000/api/eval/token \
 ```
 
 - `diet`: `veg` | `jain` | `eggetarian` | `nonveg`
-- `city`: Pune, Mumbai, Bengaluru, Delhi NCR, Hyderabad, Chennai
+- `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune (aliases such as Bangalore and New Delhi work)
 - `budget`: default budget in INR
 - Every call creates a **fresh user**. The token is valid for 7 days and works as the MCP bearer token.
 

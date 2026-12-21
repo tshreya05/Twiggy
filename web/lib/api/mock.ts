@@ -1,0 +1,218 @@
+import { chatEvents } from "../chat/events";
+import type { ApiClient, CartItemRequest, ChatEvent } from "./client";
+import { parseSSE } from "../sse/parse";
+import { abortableSleep, runChat, type ChatTiming } from "./mock/chatScript";
+import { toByteStream } from "./mock/encode";
+import { ApiError, MESSAGES } from "./errors";
+import { handleUnauthorized, tokenStore } from "./token";
+import type { CartView, OrderView, Profile } from "./types";
+import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant } from "./mock/rules";
+import { DEMO_PROFILE, type MockState } from "./mock/seed";
+import { delay, loadState, saveState } from "./mock/store";
+
+const ORDER_POLL_MS = 500;
+export { MAX_QUANTITY };
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function fail(status: number, code: string, message: string): never {
+  throw new ApiError("http", message, status, code);
+}
+
+/** Every method except login and signup needs a token. A missing one triggers the 401 handler. */
+function requireToken(): void {
+  if (!tokenStore.get()) {
+    handleUnauthorized();
+    throw new ApiError("unauthorized", MESSAGES.unauthorized, 401);
+  }
+}
+
+function checkPassword(password: string): void {
+  if (password.length < 6) fail(400, "INVALID_CREDENTIALS", "Passwords are at least 6 characters.");
+}
+
+function tokenFor(email: string): string {
+  return `mock.${btoa(unescape(encodeURIComponent(email)))}`;
+}
+
+export class MockApi implements ApiClient {
+  /** `timing` lets tests shorten or skip chat delays. Defaults follow the spec. */
+  constructor(private readonly timing: Partial<ChatTiming> = {}) {}
+  async signup(body: { email: string; password: string; name: string }): Promise<{ token: string }> {
+    await delay();
+    checkPassword(body.password);
+    const name = body.name.trim();
+    if (!name) fail(400, "INVALID_NAME", "Please tell us your name.");
+    const state = loadState();
+    state.users[body.email] = { name, password_len: body.password.length };
+    state.profile = { ...clone(DEMO_PROFILE), name, email: body.email };
+    saveState(state);
+    return { token: tokenFor(body.email) };
+  }
+
+  async login(body: { email: string; password: string }): Promise<{ token: string }> {
+    await delay();
+    checkPassword(body.password);
+    const state = loadState();
+    state.profile = { ...state.profile, email: body.email };
+    saveState(state);
+    return { token: tokenFor(body.email) };
+  }
+
+  async getMe(): Promise<Profile> {
+    requireToken();
+    await delay();
+    return clone(loadState().profile);
+  }
+
+  async updateMe(profile: Profile): Promise<Profile> {
+    requireToken();
+    await delay();
+    const state = loadState();
+    state.profile = clone(profile);
+    saveState(state);
+    return clone(state.profile);
+  }
+
+  async getCart(): Promise<CartView> {
+    requireToken();
+    await delay();
+    return buildCartView(loadState());
+  }
+
+  async updateCartItem(body: CartItemRequest): Promise<{ message: string; cart: CartView }> {
+    requireToken();
+    await delay();
+    const state = loadState();
+    const dish = findDish(body.dish_id);
+    if (!dish) fail(404, "NOT_FOUND", "We couldn't find that dish.");
+
+    const lines = state.cart.lines;
+    const existing = lines.find((l) => l.dish_id === dish.dish_id);
+    const target = body.mode === "set" ? body.quantity : (existing?.quantity ?? 0) + body.quantity;
+
+    let message: string;
+    if (body.mode === "set" && body.quantity <= 0) {
+      if (!existing) fail(404, "NOT_FOUND", "That dish is not in your cart.");
+      state.cart.lines = lines.filter((l) => l.dish_id !== dish.dish_id);
+      if (state.cart.lines.length === 0) state.cart.restaurant_id = null;
+      message = `Removed ${dish.name} from your cart.`;
+    } else {
+      const reasons = blockedReasons(dish, state.profile);
+      if (reasons.length > 0) {
+        const code = reasons[0].startsWith("ALLERGEN") ? "ALLERGEN" : "DIET";
+        fail(422, code, reasons[0].replace(/^[A-Z]+: /, ""));
+      }
+      const restaurant = findRestaurant(dish.restaurant_id);
+      if (restaurant && !restaurant.is_open) {
+        fail(422, "CLOSED_RESTAURANT", `${restaurant.name} is closed right now.`);
+      }
+      if (state.cart.restaurant_id && state.cart.restaurant_id !== dish.restaurant_id && lines.length > 0) {
+        fail(409, "DIFFERENT_RESTAURANT", "Your cart has dishes from another restaurant. Clear it first to order from here.");
+      }
+      if (target > MAX_QUANTITY) fail(422, "QUANTITY_LIMIT", "That's more than we can send in one order.");
+      if (target <= 0) fail(422, "INVALID_QUANTITY", "Quantity must be at least 1.");
+
+      state.cart.restaurant_id = dish.restaurant_id;
+      if (existing) existing.quantity = target;
+      else lines.push({ dish_id: dish.dish_id, quantity: target });
+      message = `${dish.name} is in your cart (${target}).`;
+    }
+
+    state.cart.lastChanged = dish.dish_id;
+    state.preview = null;
+    saveState(state);
+    return { message, cart: buildCartView(state) };
+  }
+
+  async listOrders(): Promise<OrderView[]> {
+    requireToken();
+    await delay();
+    const now = Date.now();
+    return loadState()
+      .orders.map((o) => deriveOrder(o, now))
+      .sort((a, b) => b.placed_at.localeCompare(a.placed_at));
+  }
+
+  async getOrder(id: string): Promise<OrderView> {
+    requireToken();
+    await delay();
+    const stored = loadState().orders.find((o) => o.order_id === id);
+    if (!stored) fail(404, "NOT_FOUND", "We couldn't find that order.");
+    return deriveOrder(stored, Date.now());
+  }
+
+  async cancelOrder(id: string): Promise<{ message: string; order: OrderView }> {
+    requireToken();
+    await delay();
+    const state: MockState = loadState();
+    const stored = state.orders.find((o) => o.order_id === id);
+    if (!stored) fail(404, "NOT_FOUND", "We couldn't find that order.");
+    const now = Date.now();
+    if (!deriveOrder(stored, now).cancellable) {
+      fail(409, "NOT_CANCELLABLE", "This order can no longer be cancelled.");
+    }
+    stored.cancelled_at = new Date(now).toISOString();
+    saveState(state);
+    return { message: "Your order has been cancelled.", order: deriveOrder(stored, now) };
+  }
+
+  async *followOrder(id: string, signal: AbortSignal): AsyncGenerator<OrderView> {
+    requireToken();
+    if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);
+    const find = () => loadState().orders.find((o) => o.order_id === id);
+    if (!find()) fail(404, "NOT_FOUND", "We couldn't find that order.");
+    async function* script(): AsyncGenerator<{ event: string; data: unknown }> {
+      let last: OrderView["status"] | null = null;
+      try {
+        for (;;) {
+          const stored = find();
+          if (!stored) return;
+          const view = deriveOrder(stored, Date.now());
+          if (view.status !== last) {
+            last = view.status;
+            yield { event: "order", data: view };
+          }
+          if (view.status === "DELIVERED" || view.status === "CANCELLED") return;
+          await abortableSleep(ORDER_POLL_MS, signal);
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        throw err;
+      }
+    }
+    for await (const msg of parseSSE(toByteStream(script()), signal)) {
+      let data: unknown;
+      try {
+        data = JSON.parse(msg.data);
+      } catch {
+        continue;
+      }
+      yield data as OrderView;
+    }
+    if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);
+  }
+  async *chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+    requireToken();
+    if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);
+    const state = loadState();
+    const conversationId = body.conversation_id ?? state.conversation_id ?? `c_${Date.now().toString(36)}`;
+    state.conversation_id = conversationId;
+    saveState(state);
+    const timing = this.timing;
+    async function* script(): AsyncGenerator<ChatEvent> {
+      yield { event: "conversation", data: { conversation_id: conversationId } };
+      try {
+        yield* runChat(body.message, { timing, signal });
+      } catch (err) {
+        if (signal.aborted) return;
+        console.warn("mock chat failed", err);
+        yield { event: "error", data: { message: MESSAGES.generic } };
+      }
+      yield { event: "done", data: {} };
+    }
+    // Round-trip through real SSE bytes so the mock exercises the production parser.
+    yield* chatEvents(toByteStream(script()), signal);
+    if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);
+  }
+}

@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #F7F3EC;
+  --paper-2: #EFE8DC;
+  --rule: #DDD3C2;
+  --ink: #1E1B16;
+  --ink-2: #5C554A;
+  --ink-3: #736B5D;
+  --chili: #B3361C;
+  --veg: #2F6B3A;
+  --nonveg: #9A2A1C;
+  --saffron: #C98A1B;
+  --saffron-tint: #F3E3C4;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur: 180ms;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-chili: var(--chili);
+  --color-veg: var(--veg);
+  --color-nonveg: var(--nonveg);
+  --color-saffron: var(--saffron);
+  --color-saffron-tint: var(--saffron-tint);
+  --font-display: var(--font-newsreader);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}
+
+html {
+  background-color: var(--paper);
+}
+
+body {
+  @apply bg-paper text-ink font-sans;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--chili);
+  outline-offset: 2px;
+}
+
+/* Interactive elements ease colour and opacity changes (150-220 ms). */
+a,
+button,
+input,
+textarea,
+select,
+[role="button"] {
+  transition:
+    color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.label {
+  font-size: 11px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.rise {
+  animation: rise 200ms var(--ease) both;
+}
+
+.pulse {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Entrances become a plain fade, no movement. */
+  .rise {
+    animation: fade-in 150ms linear both;
+  }
+
+  /* Pulsing and spinning stop; state is conveyed by other means. */
+  .pulse,
+  .spin {
+    animation: none;
+  }
+}

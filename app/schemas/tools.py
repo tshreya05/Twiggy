@@ -30,7 +30,9 @@ class RestaurantSummary(BaseModel):
     cuisine: str
     city: str
     rating: float
-    is_open: bool
+    is_open: bool = Field(description="False means the restaurant takes no orders.")
+    open_hours: str
+    price_band: int = Field(ge=1, le=4)
     distance_km: float = Field(description="Estimated road distance from the user's delivery address.")
     eta_min: int = Field(description="Estimated delivery time: prep + travel + handoff (see ARCHITECTURE.md).")
     cheapest_dish_inr: int | None
@@ -49,6 +51,7 @@ class MenuDish(BaseModel):
     dish_id: str
     name: str
     cuisine: str
+    veg_type: Literal["veg", "egg", "nonveg"]
     veg: bool
     jain_friendly: bool
     contains_egg: bool

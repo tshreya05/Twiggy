@@ -94,7 +94,7 @@ def test_eight_tools_with_typed_schemas(client, make_token):
 def test_menu_hides_unsafe_dishes_for_user(client, make_token):
     """A veg user with a peanut allergy never sees non-veg or peanut dishes unless asking for them."""
     token = make_token(diet="veg", allergens=["peanut"])
-    r = mcp_call(client, token, "tools/call", {"name": "get_menu", "arguments": {"restaurant_id": "RST-01"}})
+    r = mcp_call(client, token, "tools/call", {"name": "get_menu", "arguments": {"restaurant_id": "R001"}})
     menu = r.json()["result"]["structuredContent"]
     assert menu["dishes"], "expected some safe dishes"
     for d in menu["dishes"]:

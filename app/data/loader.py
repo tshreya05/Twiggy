@@ -1,26 +1,30 @@
-"""Dataset loader. When Twiggy's real dataset arrives, this is the only file that should change.
+"""Dataset loader for the team's Twiggy Genie dataset (v1), in data/twiggy_v1.
 
-Accepts restaurants/dishes as JSON lists (preferred) or CSV. Tolerates the shapes we expect
-to vary: location as {lat, lng} or flat lat/lng columns; allergens as a list or a
-';'-separated string; booleans as true/false/"True"/"yes"/1.
+restaurants: id (R001..), name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band
+dishes:      id (D0001..), restaurant_id, name, veg_type (veg|egg|nonveg), jain_friendly, spice_level,
+             allergens (list, or ';'-separated in the CSV), price, prep_minutes, rating
+
+IDs are kept exactly as given: the organisers' automated tests use them.
+Reads the JSON files if present, otherwise the CSVs.
 
 Run:  python -m app.data.loader [DATA_DIR]
 """
 
 import csv
 import json
+import statistics
 import sys
 from pathlib import Path
 
 from sqlalchemy import select
 
 from app.config import REPO_ROOT
-from app.db.models import Dish, Restaurant
+from app.db.models import VEG_TYPES, Dish, Restaurant
 from app.db.session import create_all, session_scope
 from app.services.allergens import canonical_list
 from app.services.geo import normalise_city
 
-DEFAULT_DATA_DIR = REPO_ROOT / "data" / "standin"
+DEFAULT_DATA_DIR = REPO_ROOT / "data" / "twiggy_v1"
 
 
 def _bool(v) -> bool:
@@ -41,37 +45,37 @@ def _read(data_dir: Path, stem: str) -> list[dict]:
 
 
 def parse_restaurant(r: dict) -> dict:
-    loc = r.get("location") or {}
-    if isinstance(loc, str):  # "lat,lng"
-        lat, lng = (float(x) for x in loc.split(","))
-    else:
-        lat, lng = float(loc.get("lat", r.get("lat"))), float(loc.get("lng", r.get("lng", r.get("lon"))))
     return dict(
-        id=str(r["id"]),
+        id=str(r["id"]).strip(),
         name=str(r["name"]).strip(),
         cuisine=str(r.get("cuisine", "")).strip(),
         city=normalise_city(str(r.get("city", ""))),
-        lat=lat,
-        lng=lng,
+        lat=float(r["lat"]),
+        lng=float(r["lng"]),
         rating=float(r.get("rating", 0)),
-        prep_time_min=int(float(r.get("prep_time_min", 20))),
-        open=_bool(r.get("open", True)),
+        open=_bool(r.get("is_open", True)),
+        open_hours=str(r.get("open_hours") or "").strip(),
+        price_band=int(float(r.get("price_band") or 2)),
         description=str(r.get("description") or ""),
     )
 
 
-def parse_dish(d: dict) -> dict:
+def parse_dish(d: dict, cuisine: str) -> dict:
+    veg_type = str(d["veg_type"]).strip().lower()
+    if veg_type not in VEG_TYPES:
+        raise ValueError(f"Dish {d.get('id')}: unknown veg_type {veg_type!r}")
     return dict(
-        id=str(d["id"]),
-        restaurant_id=str(d["restaurant_id"]),
+        id=str(d["id"]).strip(),
+        restaurant_id=str(d["restaurant_id"]).strip(),
         name=str(d["name"]).strip(),
-        cuisine=str(d.get("cuisine", "")).strip(),
-        veg=_bool(d.get("veg")),
+        cuisine=cuisine,  # dishes carry no cuisine; use the restaurant's
+        veg_type=veg_type,
+        veg=veg_type == "veg",
         jain_friendly=_bool(d.get("jain_friendly", False)),
         spice_level=int(float(d.get("spice_level", 0))),
         allergens=canonical_list(d.get("allergens")),
-        price_inr=int(round(float(d.get("price_inr", d.get("price"))))),
-        prep_time_min=int(float(d.get("prep_time_min", 10))),
+        price_inr=int(round(float(d["price"]))),
+        prep_time_min=int(float(d["prep_minutes"])),
         rating=float(d.get("rating", 0)),
     )
 
@@ -79,15 +83,22 @@ def parse_dish(d: dict) -> dict:
 def load(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[int, int]:
     """Upsert restaurants and dishes. Idempotent. Returns (restaurants, dishes) loaded."""
     create_all()
-    restaurants = [parse_restaurant(r) for r in _read(data_dir, "restaurants")]
-    dishes = [parse_dish(d) for d in _read(data_dir, "dishes")]
-    known = {r["id"] for r in restaurants}
-    orphans = [d["id"] for d in dishes if d["restaurant_id"] not in known]
+    restaurants = {r["id"]: r for r in (parse_restaurant(x) for x in _read(data_dir, "restaurants"))}
+    raw_dishes = _read(data_dir, "dishes")
+    orphans = [str(d["id"]) for d in raw_dishes if str(d["restaurant_id"]).strip() not in restaurants]
     if orphans:
         raise ValueError(f"{len(orphans)} dishes point at unknown restaurants, e.g. {orphans[:3]}")
+    dishes = [parse_dish(d, restaurants[str(d["restaurant_id"]).strip()]["cuisine"]) for d in raw_dishes]
+
+    # Restaurant prep time for search ETAs: the median prep time of its dishes.
+    preps: dict[str, list[int]] = {}
+    for d in dishes:
+        preps.setdefault(d["restaurant_id"], []).append(d["prep_time_min"])
+    for rid, r in restaurants.items():
+        r["prep_time_min"] = round(statistics.median(preps.get(rid, [20])))
 
     with session_scope() as s:
-        for r in restaurants:
+        for r in restaurants.values():
             s.merge(Restaurant(**r))
         s.flush()
         for d in dishes:

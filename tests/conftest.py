@@ -1,4 +1,4 @@
-"""Test setup: a throwaway SQLite database seeded with the stand-in dataset."""
+"""Test setup: a throwaway SQLite database seeded with the team dataset (data/twiggy_v1)."""
 
 import os
 import tempfile

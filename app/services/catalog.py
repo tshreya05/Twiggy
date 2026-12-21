@@ -67,6 +67,7 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
             continue
         results.append(RestaurantSummary(
             restaurant_id=r.id, name=r.name, cuisine=r.cuisine, city=r.city, rating=r.rating, is_open=r.open,
+            open_hours=r.open_hours, price_band=r.price_band,
             distance_km=dist, eta_min=eta,
             cheapest_dish_inr=min((d.price_inr for d in matching), default=None),
             matching_dish_count=len(matching), description=r.description,
@@ -95,7 +96,7 @@ def get_menu(db: Session, user: User, restaurant_id: str, *, veg_only: bool = Fa
             hidden += 1
             continue
         dishes.append(MenuDish(
-            dish_id=d.id, name=d.name, cuisine=d.cuisine, veg=d.veg, jain_friendly=d.jain_friendly,
+            dish_id=d.id, name=d.name, cuisine=d.cuisine, veg_type=d.veg_type, veg=d.veg, jain_friendly=d.jain_friendly,
             contains_egg=contains_egg(d), spice_level=d.spice_level, allergens=list(d.allergens or []),
             price_inr=d.price_inr, prep_time_min=d.prep_time_min, rating=d.rating,
             safe_for_user=not v, blocked_reasons=[m for _, m in v],

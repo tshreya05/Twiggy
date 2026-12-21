@@ -24,6 +24,7 @@ class Base(DeclarativeBase):
 
 
 DIETS = ("veg", "jain", "eggetarian", "nonveg")
+VEG_TYPES = ("veg", "egg", "nonveg")
 ORDER_STATUSES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED")
 
 
@@ -55,8 +56,11 @@ class Restaurant(Base):
     lat: Mapped[float] = mapped_column(Float)
     lng: Mapped[float] = mapped_column(Float)
     rating: Mapped[float] = mapped_column(Float)
+    # The dataset has no restaurant prep time; the loader sets the median of its dishes' prep_minutes.
     prep_time_min: Mapped[int] = mapped_column(Integer)
-    open: Mapped[bool] = mapped_column(Boolean, default=True)
+    open: Mapped[bool] = mapped_column(Boolean, default=True)  # dataset is_open; closed never takes orders
+    open_hours: Mapped[str] = mapped_column(String(32), default="")  # e.g. "10:00-23:00"; shown, not enforced
+    price_band: Mapped[int] = mapped_column(Integer, default=2)  # 1 (cheap) to 4
     # Untrusted text supplied by the restaurant. Stored and returned as data only.
     description: Mapped[str] = mapped_column(Text, default="")
 
@@ -70,7 +74,8 @@ class Dish(Base):
     restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     cuisine: Mapped[str] = mapped_column(String(80))
-    veg: Mapped[bool] = mapped_column(Boolean)
+    veg_type: Mapped[str] = mapped_column(String(8))  # one of VEG_TYPES, straight from the dataset
+    veg: Mapped[bool] = mapped_column(Boolean)  # veg_type == "veg"
     jain_friendly: Mapped[bool] = mapped_column(Boolean)
     spice_level: Mapped[int] = mapped_column(Integer)  # 0-5
     allergens: Mapped[list[str]] = mapped_column(JSON, default=list)  # lowercase

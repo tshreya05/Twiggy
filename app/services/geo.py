@@ -21,14 +21,14 @@ CITY_CENTRES: dict[str, tuple[float, float]] = {
     "mumbai": (19.0760, 72.8777),
     "bengaluru": (12.9716, 77.5946),
     "bangalore": (12.9716, 77.5946),
-    "delhi ncr": (28.6139, 77.2090),
     "delhi": (28.6139, 77.2090),
     "hyderabad": (17.3850, 78.4867),
     "chennai": (13.0827, 80.2707),
 }
 
-CITY_ALIASES = {"bangalore": "Bengaluru", "delhi": "Delhi NCR", "new delhi": "Delhi NCR", "bombay": "Mumbai",
-                "madras": "Chennai"}
+CITY_ALIASES = {"bangalore": "Bengaluru", "bengaluru": "Bengaluru", "delhi": "Delhi", "new delhi": "Delhi",
+                "delhi ncr": "Delhi", "bombay": "Mumbai", "mumbai": "Mumbai", "madras": "Chennai",
+                "chennai": "Chennai", "pune": "Pune", "hyderabad": "Hyderabad"}
 
 
 def normalise_city(city: str) -> str:

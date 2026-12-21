@@ -29,7 +29,7 @@ holds no business rules; it resolves the user from the token and calls a service
 |---|---|
 | `app/config.py` | Settings from env / `.env`; business constants (Rs 2000 threshold, 5-min confirmation TTL) |
 | `app/db/models.py` | SQLAlchemy schema |
-| `app/data/loader.py` | Dataset loader — **the only file that changes when the real dataset arrives** |
+| `app/data/loader.py` | Loads `data/twiggy_v1` (team dataset v1); maps its field names onto the tables |
 | `app/services/auth.py` | JWT issue/verify, user creation |
 | `app/services/allergens.py` | Allergen vocabulary and synonyms |
 | `app/services/geo.py` | Distance and ETA formula |
@@ -43,10 +43,11 @@ holds no business rules; it resolves the user from the token and calls a service
 
 - **users** — id, email, password_hash, address, city, lat/lng, `diet` (veg/jain/eggetarian/nonveg),
   `allergens` (canonical lowercase list), `default_budget_inr`, `is_eval_user`.
-- **restaurants** — id, name, cuisine, city, lat/lng, rating, prep_time_min, open, description
+- **restaurants** — id, name, cuisine, city, lat/lng, rating, open (dataset `is_open`), open_hours, price_band,
+  description, prep_time_min (not in the dataset: the loader sets the median `prep_minutes` of its dishes)
   (untrusted text).
-- **dishes** — id, restaurant_id, name, cuisine, veg, jain_friendly, spice_level 0–5, allergens,
-  price_inr, prep_time_min, rating.
+- **dishes** — id, restaurant_id, name, cuisine (the restaurant's), veg_type (veg/egg/nonveg), veg, jain_friendly,
+  spice_level 0–5, allergens, price_inr (dataset `price`), prep_time_min (dataset `prep_minutes`), rating.
 - **carts** (one per user) + **cart_items** (unique dish per cart). Cart state lives in the database,
   not in chat history.
 - **confirmations** — id, user_id, cart_hash, total, high_value flag, expires_at, used_at.
@@ -77,24 +78,27 @@ eta_min     = prep_min + travel_min + 5             # 5 min pickup + drop-off
 - The user's location is their city centre until addresses are geocoded (`CITY_CENTRES` in `geo.py`).
 - Search covers the user's city only.
 
-Example: user at Pune centre (18.5204, 73.8567), restaurant RST-09 (prep 15 min) → 1.89 km straight
-line, 2.46 km by road, ceil(2.46 / 20 × 60) = 8 min travel, so ETA = 15 + 8 + 5 = **28 min**.
+- `open_hours` is shown but not enforced; only `is_open: false` stops orders (as the dataset README says).
+
+Example: user at Pune centre (18.5204, 73.8567), restaurant R089 Spice Express 89 (18.50863, 73.85968,
+prep 15 min) → 1.35 km straight line, 1.75 km by road, ceil(1.75 / 20 × 60) = 6 min travel, so
+ETA = 15 + 6 + 5 = **26 min**.
 
 ## Guardrails (in code, not just the prompt)
 
 `app/services/guardrails.py`:
 
 - **Allergens** — dish allergens and user allergens are mapped to one vocabulary
-  (`peanut, nuts, dairy, gluten, egg, soy, fish, shellfish, sesame`; synonyms such as "groundnut",
-  "milk" and "prawns" are mapped). A user allergic to `nuts` is also blocked from `peanut`.
+  (the dataset's `dairy, gluten, soy, peanut, tree_nut, egg, shellfish`; synonyms such as "groundnut",
+  "cashew", "milk" and "prawns" are mapped). A user who says just `nuts` is blocked from both `peanut` and `tree_nut`.
 - **Diet**
-  - `veg`: dish.veg and no egg
+  - `veg`: veg_type `veg` and no egg allergen
   - `eggetarian`: no meat or fish; egg allowed
   - `jain`: veg, no egg, and `jain_friendly`
   - `nonveg`: anything
   - unknown diet: reject (fail closed)
 
-  Egg is detected from the `egg` allergen or the dish name. A non-veg dish with no egg is treated as meat.
+  Meat comes from veg_type `nonveg`; egg from veg_type `egg` or an `egg` allergen.
 - **Budget and high value** (Day 3): `validate_cart(user, cart)` checks every line for allergens and
   diet, checks the total against the user's budget (and a per-request `max_total_inr`), and flags
   totals strictly above Rs 2000. It is called from `add_to_cart`, `preview_order` and `place_order`.
