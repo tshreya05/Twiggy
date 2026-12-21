@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Business rules (single source of truth)
     high_value_threshold_inr: int = 2000
     confirmation_ttl_seconds: int = 300
+    # Simulated order progress: seconds per status step (PLACED -> ... -> DELIVERED is 4 steps).
+    order_step_seconds: int = Field(default=20, validation_alias="ORDER_STEP_SECONDS")
 
     @property
     def cors_origin_list(self) -> list[str]:

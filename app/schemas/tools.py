@@ -109,8 +109,10 @@ class PreviewOrderOutput(BaseModel):
     eta_min: int
     requires_extra_confirmation: bool = Field(
         description="True when the total is above the high-value threshold (Rs 2000). The user must "
-        "explicitly confirm the amount, then call place_order with amount_confirmed=true."
+        "explicitly confirm the amount, then call place_order with amount_confirmed=true. Also true when the "
+        "total is over the user's profile budget."
     )
+    over_budget: bool = Field(False, description="True when the total is over the user's profile budget.")
     message: str
 
 

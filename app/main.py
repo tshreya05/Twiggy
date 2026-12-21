@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import account, cart
+from app.api import account, cart, orders
 from app.api import eval as eval_api
 from app.config import get_settings
 from app.data.loader import ensure_seeded
@@ -62,6 +62,7 @@ def health():
 app.include_router(eval_api.router)
 app.include_router(account.router)
 app.include_router(cart.router)
+app.include_router(orders.router)
 
 # Last: the MCP app answers /mcp; FastAPI routes above take precedence for everything else.
 app.mount("/", mcp_app)

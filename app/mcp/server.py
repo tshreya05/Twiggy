@@ -31,6 +31,7 @@ from app.schemas.tools import (
 )
 from app.services import auth, catalog
 from app.services import cart as cart_service
+from app.services import orders as order_service
 from app.services.errors import TwiggyError
 
 INSTRUCTIONS = """Twiggy food ordering tools. Rules:
@@ -88,10 +89,6 @@ async def _run(fn, *args, **kwargs):
         return await anyio.to_thread.run_sync(work)
     except TwiggyError as e:
         raise ToolError(str(e)) from e
-
-
-def _not_yet(day: str):
-    raise ToolError(f"NOT_IMPLEMENTED: this tool is scheduled for {day}")
 
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -170,9 +167,12 @@ async def preview_order(
                                                                  "if any. Enforced in addition to their profile "
                                                                  "budget.")] = None,
 ) -> PreviewOrderOutput:
-    """Validate the cart and get a confirmation_id (expires in about 5 minutes). Show the preview to the user."""
-    _current_user_id()
-    _not_yet("Day 3 (23 Dec)")
+    """Validate the cart and get a confirmation_id (expires in about 5 minutes). Show the preview to the user.
+
+    Refused if the cart is empty, breaks the user's diet or allergens, is from a closed restaurant, or is over
+    max_total_inr. The delivery address is always the user's saved address.
+    """
+    return await _run(order_service.preview_order, max_total_inr)
 
 
 # ---------------------------------------------------------------- 6
@@ -184,8 +184,7 @@ async def place_order(
                                                         "the amount of a high-value order.")] = False,
 ) -> PlaceOrderOutput:
     """Place the order. Only after the user said yes to the preview. Fails if the cart changed or the ID expired."""
-    _current_user_id()
-    _not_yet("Day 3 (23 Dec)")
+    return await _run(order_service.place_order, confirmation_id, amount_confirmed)
 
 
 # ---------------------------------------------------------------- 7
@@ -194,16 +193,14 @@ async def track_order(
     order_id: Annotated[str | None, Field(description="Defaults to the user's most recent order.")] = None,
 ) -> TrackOrderOutput:
     """Current status and history of one of the user's orders."""
-    _current_user_id()
-    _not_yet("Day 3 (23 Dec)")
+    return await _run(order_service.track_order, order_id)
 
 
 # ---------------------------------------------------------------- 8
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
 async def cancel_order(order_id: str) -> CancelOrderOutput:
     """Cancel one of the user's orders. Only possible before the restaurant starts preparing it."""
-    _current_user_id()
-    _not_yet("Day 3 (23 Dec)")
+    return await _run(order_service.cancel_order, order_id)
 
 
 def build_mcp_app():

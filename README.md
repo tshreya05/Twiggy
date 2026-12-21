@@ -11,9 +11,9 @@ not left to the model.
 | Genie web agent | `web/` (Day 5) |
 | Evals | `evals/` (Day 6) |
 
-> **Status (Day 2, 22 Dec):** token endpoint, web sign-up/login, profile (`/api/me`), and the tools
-> `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart` work end to end (MCP and REST, one cart).
-> Order tools return `NOT_IMPLEMENTED` until Day 3. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> **Status (Day 3, 23 Dec):** all 8 MCP tools work end to end: search, menu, cart, preview with a
+> single-use confirmation, place, track (simulated progress), cancel. Web sign-up/login, profile, cart and
+> orders (with a live status stream) are on the REST API. The Genie chat agent comes on Day 5. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
@@ -27,7 +27,8 @@ python -m app.data.loader       # load restaurants + dishes (also done automatic
 uvicorn app.main:app --port 8000
 ```
 
-Tests: `pytest -q`
+Tests: `pytest -q`. Smoke test with a real MCP client against a running server:
+`python scripts/mcp_smoke.py` (search → menu → refused peanut dish → add → preview → place → track → cancel).
 
 Web app (`web/`, Next.js): `npm install`, then `npm run dev` in `web/`. It uses a built-in mock API by default.
 To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=0` and
@@ -42,6 +43,9 @@ To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=
 | `GET /api/me`, `PUT /api/me` | Read / update profile: city, address, diet, allergens, budget |
 | `GET /api/cart` | The cart (same as `view_cart`) |
 | `POST /api/cart/items {dish_id, quantity, mode, clear_cart_first?}` | Same as `add_to_cart` |
+| `GET /api/orders`, `GET /api/orders/{id}` | The user's orders (newest first) / one order |
+| `POST /api/orders/{id}/cancel` | Same as `cancel_order` |
+| `GET /api/orders/{id}/events` | Server-Sent Events: one `OrderView` now, then one per status change |
 
 Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,
 `CLOSED_RESTAURANT`, `DIFFERENT_RESTAURANT` (409), `QUANTITY_LIMIT`, `UNAUTHENTICATED` (401).

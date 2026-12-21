@@ -1,8 +1,8 @@
 """Guardrails enforced in code. The model never decides these.
 
-dish_violations() is the per-dish check (allergens + diet). validate_cart() (Day 3) builds on it
-and adds budget and the high-value threshold; it is called from add_to_cart, preview_order and
-place_order.
+dish_violations() is the per-dish check (allergens + diet). The cart (services/cart.py) runs it on
+add and on every view; preview_order and place_order (services/orders.py) refuse any cart with a
+violation, and add the budget and high-value checks.
 """
 
 from app.db.models import Dish, User

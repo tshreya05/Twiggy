@@ -14,7 +14,7 @@
         │
         ▼
  Commerce services ───────► Postgres (Neon) / SQLite locally
- validate_cart()
+ cart rules (cart.py)
  confirmation gate
  order simulator
 ```
@@ -32,13 +32,14 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/data/loader.py` | Loads `data/twiggy_v1` (team dataset v1); maps its field names onto the tables |
 | `app/services/auth.py` | JWT issue/verify, users, sign-up/login (bcrypt), profile updates |
 | `app/services/cart.py` | The cart and its rules; shared by MCP and REST |
+| `app/services/orders.py` | Preview, the confirmation gate, place, simulated progress, track, cancel |
 | `app/services/allergens.py` | Allergen vocabulary and synonyms |
 | `app/services/geo.py` | Distance and ETA formula |
-| `app/services/guardrails.py` | Diet and allergen rules per dish; `validate_cart` (Day 3) |
+| `app/services/guardrails.py` | Diet and allergen rules per dish (used by menus, the cart and the order gate) |
 | `app/services/catalog.py` | Search and menus |
 | `app/schemas/tools.py` | Typed output schemas of the 8 MCP tools |
 | `app/mcp/server.py` | MCP tools, typed inputs, bearer auth |
-| `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `cart.py` |
+| `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `cart.py`, `orders.py` (incl. SSE) |
 
 ## Data model
 
@@ -112,21 +113,43 @@ ETA = 15 + 6 + 5 = **26 min**.
   each time, because the profile may have changed since a dish was added.
 - **Budget**: going over the profile budget is *not* rejected when adding: it shows as a `budget`
   violation on the cart. A user may knowingly order more (for example sample intent 5: 10 biryanis on a
-  ₹400 budget must reach the "confirm above ₹2,000" step). `preview_order` (Day 3) decides: it refuses
-  a cart over a budget the user stated in this request (`max_total_inr`), and asks for explicit
-  confirmation of a total over the profile budget.
-- **High value** (Day 3): totals strictly above ₹2,000 need the amount confirmed (`amount_confirmed`).
+  ₹400 budget must reach the "confirm above ₹2,000" step). `preview_order` decides: it refuses
+  a cart over a budget the user stated in this request (`max_total_inr`), and a total over the profile
+  budget needs the amount confirmed, like a high-value order.
+- **High value**: totals strictly above ₹2,000 need the amount confirmed (`amount_confirmed=true`).
 - **Closed restaurants** are rejected in the service layer.
 - `get_menu` hides unsafe dishes by default, so the model rarely even sees them.
 
-## Confirmation gate (Day 3)
+## Confirmation gate
 
-`preview_order` creates a random `confirmation_id` bound to the user, a SHA-256 of the exact cart
-contents (dish ids, quantities and prices), and a 5-minute expiry. `place_order` rejects ids that are
-unknown, belong to another user, are expired, were already used, or whose cart hash no longer
-matches. Totals above Rs 2000 also need `amount_confirmed=true`, which the agent may send only after
-the user confirms the amount. The gate lives on the server, so neither a model error nor injected text
+`app/services/orders.py`. The gate lives on the server, so neither a model error nor injected text
 can skip it.
+
+1. `preview_order(max_total_inr?)` refuses an empty cart, any allergen / diet / closed-restaurant
+   violation, and a total above a budget stated in the request. Otherwise it stores a confirmation:
+   a random id (`cnf_…`, 144 bits), the user id, a SHA-256 of the exact cart (user, restaurant, and
+   each dish id, quantity and price), the total, and an expiry 5 minutes ahead. It sets
+   `requires_extra_confirmation` when the total is strictly above ₹2,000 or above the profile budget.
+2. `place_order(confirmation_id, amount_confirmed)` refuses, in this order: an id that is unknown or
+   belongs to another user (same answer, so nothing leaks), already used, expired, a cart whose hash
+   no longer matches, a cart that now breaks the rules (the profile or restaurant may have changed), and
+   a confirmation that needs the amount confirmed when `amount_confirmed` is false. A refusal for the
+   amount does not use up the confirmation.
+3. Single use is atomic: `UPDATE … SET used_at = now WHERE id = ? AND used_at IS NULL` must change exactly
+   one row, and `orders.confirmation_id` is unique, so two concurrent calls can't both place an order.
+4. The order snapshots the items, total and ETA, copies the delivery address from the user's profile
+   (never from a tool argument), and empties the cart.
+
+## Order progress (simulated)
+
+There is no real kitchen, so an order's status is derived from the time since it was placed:
+PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, one step every `ORDER_STEP_SECONDS`
+(default 20 s, so a demo order arrives in 80 s). Reading an order (`track_order`, REST, the event stream)
+brings it up to date and records each step in `order_events` with the time it was reached.
+`minutes_remaining` scales the order's ETA to that progress. Cancelling is allowed only while the
+order is PLACED or ACCEPTED, i.e. before preparation starts; a cancelled order stays cancelled.
+`GET /api/orders/{id}/events` checks once a second and sends an `OrderView` on each change, plus a
+keep-alive comment every 15 s, and closes after DELIVERED or CANCELLED (or 15 minutes).
 
 ## Prompt injection
 
