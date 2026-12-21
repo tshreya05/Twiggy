@@ -319,8 +319,8 @@ def test_search_defaults_to_a_few_cards_and_empty_lists_send_no_cards(client, ch
                   [call("get_menu", restaurant_id="R089", dish_query="zzz")], [text("Nothing fried, sorry.")])
     events, _ = chat(t, "something fried", llm)
     cards = [d for e, d in events if e == "restaurants"]
-    assert len(cards) == 1 and len(cards[0]["restaurants"]) == 5
-    assert next(d for e, d in events if e == "tool_start")["args"]["limit"] == 5
+    assert len(cards) == 1 and len(cards[0]["restaurants"]) == 8 and cards[0]["total"] == 11
+    assert next(d for e, d in events if e == "tool_start")["args"]["limit"] == 8
     assert "dishes" not in names(events)
 
 
@@ -348,3 +348,14 @@ def test_search_only_counts_dishes_the_user_can_eat(client, make_token):
             menu = get_menu(db, user, r.restaurant_id)
             assert r.matching_dish_count == len(menu.dishes) > 0, r.restaurant_id
         assert "R035" not in {r.restaurant_id for r in res.restaurants}  # no Jain-friendly dishes at all
+
+
+def test_show_all_uses_total_matches(client, chat, make_token):
+    t = make_token(diet="veg", allergens=[], city="Pune")
+    llm = FakeLLM([call("search_restaurants")], [text("Here are 8.")])
+    events, conv = chat(t, "restaurants?", llm)
+    assert '"total_matches": 19' in all_text_sent(llm) or '"total_matches": 20' in all_text_sent(llm)
+    total = next(d for e, d in events if e == "restaurants")["total"]
+    llm2 = FakeLLM([call("search_restaurants", limit=total)], [text("All of them.")])
+    events, _ = chat(t, f"Show me all {total} restaurants", llm2, conv)
+    assert len(next(d for e, d in events if e == "restaurants")["restaurants"]) == total

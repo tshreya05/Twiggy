@@ -3,7 +3,7 @@ import type { MenuDish, PreviewOrder, RestaurantSummary } from "../api/types";
 
 export type Part =
   | { kind: "text"; text: string }
-  | { kind: "restaurants"; restaurants: RestaurantSummary[] }
+  | { kind: "restaurants"; restaurants: RestaurantSummary[]; total?: number }
   | { kind: "dishes"; restaurant_id: string; restaurant_name: string; dishes: MenuDish[] }
   | { kind: "preview"; preview: PreviewOrder }
   | { kind: "order"; order_id: string };
@@ -112,7 +112,7 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
             };
           });
         case "restaurants":
-          return withTurn(state, (m) => addPart(m, { kind: "restaurants", restaurants: ev.data.restaurants }));
+          return withTurn(state, (m) => addPart(m, { kind: "restaurants", restaurants: ev.data.restaurants, total: ev.data.total }));
         case "dishes":
           return withTurn(state, (m) =>
             addPart(m, {

@@ -42,7 +42,9 @@ class RestaurantSummary(BaseModel):
 
 class SearchRestaurantsOutput(BaseModel):
     city: str
-    count: int
+    count: int = Field(description="Restaurants returned in this response (at most `limit`).")
+    total_matches: int = Field(0, description="Restaurants that matched before `limit` was applied. If larger "
+                                              "than `count`, search again with a higher limit to see the rest.")
     restaurants: list[RestaurantSummary]
 
 

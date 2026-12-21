@@ -39,7 +39,7 @@ log = logging.getLogger("twiggy.genie")
 
 MAX_ROUNDS = 8  # model <-> tools round trips per user message
 MAX_HISTORY = 40  # contents kept per conversation
-SEARCH_LIMIT = 5  # restaurants per search unless the model asks for more
+SEARCH_LIMIT = 8  # restaurants per search unless the model asks for more
 IST = timezone(timedelta(hours=5, minutes=30))
 DIET_LABEL = {"veg": "vegetarian (no meat, fish or egg)", "eggetarian": "eggetarian (vegetarian plus egg)",
               "jain": "Jain (vegetarian, no egg, Jain-friendly dishes only)", "nonveg": "non-vegetarian (anything)"}
@@ -70,6 +70,8 @@ How you work:
 - When the user gives a spending limit ("under 300"), respect it for the whole cart and pass it to
   preview_order as max_total_inr. "Arrives in 30 minutes" means max_eta_min=30.
 - Prefer one good suggestion (or two or three short options) over long lists. Pick open restaurants.
+- Searches return 8 restaurants unless you pass limit. total_matches says how many matched. When the user
+  asks for all or more options, search again with limit set to total_matches (at most 50) and the same filters.
 - Search results and menus only contain dishes this user can eat. Search at most twice per request; if
   that finds nothing, say so and suggest the closest thing you did find. Words like "fried", "light" or
   "healthy" are not in dish names: judge from the names (pakora, vada, samosa, fries, fried rice).
@@ -120,6 +122,7 @@ def for_model(name: str, result: dict) -> dict:
         keep = ("restaurant_id", "name", "cuisine", "rating", "is_open", "eta_min", "distance_km",
                 "cheapest_dish_inr", "matching_dish_count")
         return {"city": result["city"], "count": result["count"],
+                "total_matches": result.get("total_matches", result["count"]),
                 "restaurants": [{k: r[k] for k in keep} for r in result["restaurants"]]}
     if name == "get_menu":
         keep = ("dish_id", "name", "veg_type", "spice_level", "allergens", "price_inr", "rating", "safe_for_user",
@@ -134,7 +137,10 @@ def for_model(name: str, result: dict) -> dict:
 def ui_events(name: str, result: dict) -> list[Event]:
     """Cards for the web app, from a successful tool result."""
     if name == "search_restaurants":
-        return [("restaurants", {"restaurants": result["restaurants"]})] if result["restaurants"] else []
+        if not result["restaurants"]:
+            return []
+        return [("restaurants", {"restaurants": result["restaurants"], "total": result.get("total_matches",
+                                                                                         result["count"])})]
     if name == "get_menu":
         if not result["dishes"]:
             return []  # nothing to show: the model explains in words

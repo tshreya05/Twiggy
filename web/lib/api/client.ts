@@ -5,7 +5,7 @@ export type ChatEvent =
   | { event: "text_delta"; data: { text: string } }
   | { event: "tool_start"; data: { call_id: string; name: string; args: unknown } }
   | { event: "tool_end"; data: { call_id: string; ok: boolean; duration_ms: number; result?: unknown; error?: string } }
-  | { event: "restaurants"; data: { restaurants: RestaurantSummary[] } }
+  | { event: "restaurants"; data: { restaurants: RestaurantSummary[]; total?: number } }
   | { event: "dishes"; data: { restaurant_id: string; restaurant_name: string; dishes: MenuDish[] } }
   | { event: "cart"; data: CartView }
   | { event: "preview_ready"; data: PreviewOrder }

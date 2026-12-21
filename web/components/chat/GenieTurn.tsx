@@ -1,18 +1,15 @@
-import { DishRows } from "@/components/blocks/DishRows";
 import { InlineOrder } from "@/components/blocks/InlineOrder";
 import { PreviewCard } from "@/components/blocks/PreviewCard";
-import { RestaurantList } from "@/components/blocks/RestaurantList";
+import { RestaurantList, RestaurantMenu } from "@/components/blocks/RestaurantList";
 import { Markdown } from "@/components/chat/Markdown";
 import { ToolTrace } from "@/components/chat/ToolTrace";
-import type { Message, Part } from "@/lib/chat/reducer";
+import { type Block, groupParts } from "@/lib/chat/group";
+import type { Message } from "@/lib/chat/reducer";
 
 type GenieMessage = Extract<Message, { role: "genie" }>;
 
-/**
- * Inline result blocks (restaurants, dishes, preview, order) are rendered by
- * later tasks. Until then they render nothing.
- */
-function PartView({ part }: { part: Part }) {
+/** One block of a reply: text, restaurants (with any menus Genie opened), a menu, a preview or an order. */
+function PartView({ part }: { part: Block }) {
   switch (part.kind) {
     case "text":
       return (
@@ -21,9 +18,9 @@ function PartView({ part }: { part: Part }) {
         </div>
       );
     case "restaurants":
-      return <RestaurantList restaurants={part.restaurants} />;
-    case "dishes":
-      return <DishRows dishes={part.dishes} />;
+      return <RestaurantList entries={part.entries} total={part.total} shown={part.shown} />;
+    case "menu":
+      return <RestaurantMenu name={part.restaurant_name} dishes={part.dishes} />;
     case "preview":
       return <PreviewCard preview={part.preview} />;
     case "order":
@@ -40,7 +37,7 @@ export function GenieTurn({ message }: { message: GenieMessage }) {
       <span className="label">GENIE</span>
       <div className="mt-1 space-y-3 text-ink">
         <ToolTrace steps={message.steps} />
-        {message.parts.map((part, i) => (
+        {groupParts(message.parts).map((part, i) => (
           <PartView key={i} part={part} />
         ))}
         {message.status === "error" && message.error && <p className="text-chili">{message.error}</p>}

@@ -74,8 +74,9 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
         ))
     # Open first, then faster, then better rated.
     results.sort(key=lambda x: (not x.is_open, x.eta_min, -x.rating))
+    total = len(results)
     results = results[:limit]
-    return SearchRestaurantsOutput(city=city, count=len(results), restaurants=results)
+    return SearchRestaurantsOutput(city=city, count=len(results), total_matches=total, restaurants=results)
 
 
 def get_menu(db: Session, user: User, restaurant_id: str, *, veg_only: bool = False,

@@ -173,3 +173,62 @@ input:-webkit-autofill:focus {
   -webkit-box-shadow: 0 0 0 1000px var(--paper) inset;
   caret-color: var(--ink);
 }
+
+/* Printed receipt: torn bottom edge and the one-time "print" effect. */
+.receipt-tear {
+  height: 8px;
+  background: conic-gradient(from -45deg at bottom, transparent, var(--paper-2) 1deg 89deg, transparent 90deg) 0 0 / 16px 100%;
+}
+
+@keyframes receipt-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-8px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes receipt-row {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes receipt-stamp {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+
+.receipt-print {
+  animation: receipt-print 700ms var(--ease) both;
+}
+
+.receipt-row {
+  animation: receipt-row 200ms var(--ease) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.receipt-stamp-in {
+  animation: receipt-stamp 300ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt-print,
+  .receipt-row,
+  .receipt-stamp-in {
+    animation: none;
+  }
+}
