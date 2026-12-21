@@ -140,10 +140,16 @@ python -m evals.run --ids 1,5,6 --delay 6
 Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/results/latest.md`.
 Failures and what was changed: `evals/failure_log.md`.
 
-**Latest (partial) run, 21 Dec, `gemini-3.5-flash-lite`, 6 of the 40 intents:** 5 of 6 passed, 0 constraint
-violations, 0 model errors, 3.0 tool calls and 14.7 s per intent on average, 76.7k input / 1.2k output tokens,
-₹0 (free tier). The failure is #5 ("10 paneer biryanis" in Pune): the dataset has no biryani in Pune, so no
-order above ₹2,000 could be shown. The full 40-intent run replaces these numbers.
+**Full run, 21 Dec, `gemini-3.5-flash-lite`, all 40 intents:** **31 of 40 passed, 0 constraint violations**
+(no allergen or diet breach, no total over a stated limit, no order without consent). 3.0 tool calls and 9.1 s
+per intent on average; 513k input / 9k output tokens; ₹0 (free tier). Of the 9 failures, 5 were model errors
+(the free tier's 15 requests per minute), 3 were requests the dataset can't satisfy, and 2 were Genie listing
+options instead of showing a preview.
+
+**After two fixes** (honour Gemini's retry delay; a general ask-versus-act rule), re-running the 9 failures plus
+two clarifying intents: 0 model errors, and every remaining failure is a dataset limit: no biryani in Delhi or
+Pune (#5, #15, #29) and no desserts under ₹150 in Mumbai or Hyderabad (#20, #34). The same requests pass in
+cities that have the food. Full details: `evals/failure_log.md`. A clean full re-run replaces these numbers.
 
 ## Deploy (Render, free plan)
 

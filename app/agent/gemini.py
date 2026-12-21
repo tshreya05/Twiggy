@@ -4,6 +4,7 @@ The agent only depends on the LLM protocol below, so tests swap in a scripted fa
 """
 
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Protocol
 
@@ -13,6 +14,14 @@ import httpx
 from app.config import get_settings
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent"
+
+
+def _retry_delay(body: str) -> float | None:
+    """Seconds Gemini asks us to wait before retrying (RetryInfo.retryDelay, e.g. "23s"), if given."""
+    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', body)
+    if m:
+        return float(m.group(1))
+    return 20.0 if "per minute" in body.lower() else None
 
 
 class LLMError(Exception):
@@ -59,11 +68,18 @@ class GeminiLLM:
         self.last_usage = {}
         headers = {"x-goog-api-key": self.api_key}
 
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15)) as client:
                     async with client.stream("POST", url, params={"alt": "sse"}, headers=headers, json=body) as r:
-                        if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                        if r.status_code == 429 and attempt < 3:
+                            # Per-minute limit: wait as long as Gemini asks (up to a minute), then retry.
+                            # A daily limit asks for far longer, so it fails fast below.
+                            wait = _retry_delay((await r.aread()).decode("utf-8", "replace"))
+                            if wait is not None and wait <= 60:
+                                await anyio.sleep(wait + 1)
+                                continue
+                        if r.status_code in (500, 502, 503, 504) and attempt < 2:
                             await anyio.sleep(2 * (attempt + 1))
                             continue
                         if r.status_code == 400 and self.thinking_level and b"thinking" in (await r.aread()).lower():
