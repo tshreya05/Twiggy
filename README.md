@@ -8,12 +8,14 @@ not left to the model.
 |---|---|
 | Twiggy Commerce API (FastAPI) | `app/` — REST under `/api` |
 | Twiggy MCP server (Streamable HTTP, bearer auth, 8 tools) | `app/mcp/server.py` — served at `/mcp` |
-| Genie web agent | `web/` (Day 5) |
+| Genie chat agent (Gemini) | `app/agent/` — `POST /api/chat` (SSE); UI in `web/` |
 | Evals | `evals/` (Day 6) |
 
-> **Status (Day 4, 24 Dec):** all 8 MCP tools work end to end: search, menu, cart, preview with a
-> single-use confirmation, place, track (simulated progress), cancel. Web sign-up/login, profile, cart and
-> orders (with a live status stream) are on the REST API. Checked with real MCP clients; the Genie chat agent comes on Day 5. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> **Status (Day 5, 25 Dec):** all 8 MCP tools work end to end (checked with real MCP clients): search,
+> menu, cart, preview with a single-use confirmation, place, track (simulated progress), cancel. Genie,
+> the chat agent, runs on Gemini behind `POST /api/chat` and streams into the web app: tool trace,
+> restaurant and dish cards, the cart panel, the preview card and the order tracker. Placing and
+> cancelling need the user's own words, checked in code. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
@@ -34,6 +36,10 @@ Web app (`web/`, Next.js): `npm install`, then `npm run dev` in `web/`. It uses 
 To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=0` and
 `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` (the API allows the origins in `CORS_ORIGINS`).
 
+Genie needs `GEMINI_API_KEY` in `.env`. The default model is `gemini-3.5-flash-lite`: it answers in a few
+seconds and its free daily quota covers a demo. Larger models allow only ~20 free requests a day, and one
+chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
+
 ### REST API (used by the web app; same bearer token as `/mcp`)
 
 | Endpoint | Purpose |
@@ -46,6 +52,7 @@ To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=
 | `GET /api/orders`, `GET /api/orders/{id}` | The user's orders (newest first) / one order |
 | `POST /api/orders/{id}/cancel` | Same as `cancel_order` |
 | `GET /api/orders/{id}/events` | Server-Sent Events: one `OrderView` now, then one per status change |
+| `POST /api/chat {conversation_id?, message}` | Talk to Genie. Server-Sent Events: `conversation`, `text_delta`, `tool_start`, `tool_end`, `restaurants`, `dishes`, `cart`, `preview_ready`, `order`, `error`, `done` |
 
 Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,
 `CLOSED_RESTAURANT`, `DIFFERENT_RESTAURANT` (409), `QUANTITY_LIMIT`, `UNAUTHENTICATED` (401).

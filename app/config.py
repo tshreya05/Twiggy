@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(default="dev-only-insecure-secret-change-me", validation_alias="JWT_SECRET")
     jwt_ttl_hours: int = 24 * 7
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY"))
-    gemini_model: str = Field(default="gemini-4-hydrogen", validation_alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", validation_alias="GEMINI_MODEL")
     public_base_url: str = Field(default="http://localhost:8000", validation_alias="PUBLIC_BASE_URL")
     # Comma-separated web origins allowed to call the REST API (the deployed web URL goes here too).
     cors_origins: str = Field(default="http://localhost:3000,http://localhost:3001", validation_alias="CORS_ORIGINS")

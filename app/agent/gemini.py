@@ -1,0 +1,91 @@
+"""A small streaming client for the Gemini API (generateContent over SSE) with function calling.
+
+The agent only depends on the LLM protocol below, so tests swap in a scripted fake model.
+"""
+
+import json
+from collections.abc import AsyncIterator
+from typing import Protocol
+
+import anyio
+import httpx
+
+from app.config import get_settings
+
+API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent"
+
+
+class LLMError(Exception):
+    """The model could not answer. `message` is safe to show the user."""
+
+    def __init__(self, message: str, detail: str = ""):
+        super().__init__(detail or message)
+        self.message = message
+
+
+class LLM(Protocol):
+    def stream(self, system: str, contents: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+        """Yield the model's response parts as they arrive: {"text": ...} or {"functionCall": {...}}.
+        Parts are yielded exactly as received (including any thoughtSignature), because they must be
+        sent back unchanged in the next request."""
+        ...
+
+
+class GeminiLLM:
+    def __init__(self, api_key: str | None = None, model: str | None = None, thinking_level: str | None = "low"):
+        s = get_settings()
+        self.api_key = api_key or s.gemini_api_key
+        self.model = model or s.gemini_model
+        self.thinking_level = thinking_level
+
+    async def stream(self, system: str, contents: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+        if not self.api_key:
+            raise LLMError("Genie isn't configured yet (no GEMINI_API_KEY).")
+        body: dict = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": contents,
+            "tools": [{"functionDeclarations": tools}] if tools else [],
+            "generationConfig": {"temperature": 0.3},
+        }
+        if self.thinking_level:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
+        url = API.format(model=self.model)
+        headers = {"x-goog-api-key": self.api_key}
+
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15)) as client:
+                    async with client.stream("POST", url, params={"alt": "sse"}, headers=headers, json=body) as r:
+                        if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                            await anyio.sleep(2 * (attempt + 1))
+                            continue
+                        if r.status_code == 400 and self.thinking_level and b"thinking" in (await r.aread()).lower():
+                            # Model without thinking levels: retry without the option.
+                            self.thinking_level = None
+                            body["generationConfig"].pop("thinkingConfig", None)
+                            continue
+                        if r.status_code != 200:
+                            detail = (await r.aread()).decode("utf-8", "replace")[:500]
+                            if r.status_code == 429:
+                                raise LLMError("Genie is getting a lot of requests right now. Please try again "
+                                               "in a minute.", detail)
+                            raise LLMError("Genie couldn't reach its language model. Please try again.",
+                                           f"HTTP {r.status_code}: {detail}")
+                        async for line in r.aiter_lines():
+                            if not line.startswith("data: "):
+                                continue
+                            chunk = json.loads(line[6:])
+                            for cand in chunk.get("candidates", [])[:1]:
+                                for part in cand.get("content", {}).get("parts", []):
+                                    if part.get("thought"):
+                                        continue  # internal reasoning summary, never shown
+                                    if part.get("text") == "" and "thoughtSignature" not in part:
+                                        continue
+                                    yield part
+                        return
+            except httpx.HTTPError as e:
+                if attempt < 2:
+                    await anyio.sleep(2 * (attempt + 1))
+                    continue
+                raise LLMError("Genie couldn't reach its language model. Please try again.", repr(e)) from e
+        raise LLMError("Genie is busy right now. Please try again in a minute.")
