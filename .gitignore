@@ -1,0 +1,27 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.sqlite
+
+# node
+node_modules/
+.next/
+dist/
+
+# eval run artefacts (summaries are committed, raw logs are not)
+evals/runs/*.jsonl
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

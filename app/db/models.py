@@ -1,0 +1,157 @@
+"""Database schema.
+
+Ownership rule: every cart, confirmation and order row carries a user_id, and every
+service function that reads them filters by the authenticated user's id.
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _uuid() -> str:
+    return uuid.uuid4().hex
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+DIETS = ("veg", "jain", "eggetarian", "nonveg")
+ORDER_STATUSES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    name: Mapped[str | None] = mapped_column(String(120))
+    address: Mapped[str | None] = mapped_column(String(500))
+    city: Mapped[str] = mapped_column(String(80))
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    diet: Mapped[str] = mapped_column(String(16))  # one of DIETS
+    allergens: Mapped[list[str]] = mapped_column(JSON, default=list)  # lowercase
+    default_budget_inr: Mapped[int] = mapped_column(Integer)
+    is_eval_user: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Restaurant(Base):
+    __tablename__ = "restaurants"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    cuisine: Mapped[str] = mapped_column(String(80), index=True)
+    city: Mapped[str] = mapped_column(String(80), index=True)
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    rating: Mapped[float] = mapped_column(Float)
+    prep_time_min: Mapped[int] = mapped_column(Integer)
+    open: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Untrusted text supplied by the restaurant. Stored and returned as data only.
+    description: Mapped[str] = mapped_column(Text, default="")
+
+    dishes: Mapped[list["Dish"]] = relationship(back_populates="restaurant")
+
+
+class Dish(Base):
+    __tablename__ = "dishes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    cuisine: Mapped[str] = mapped_column(String(80))
+    veg: Mapped[bool] = mapped_column(Boolean)
+    jain_friendly: Mapped[bool] = mapped_column(Boolean)
+    spice_level: Mapped[int] = mapped_column(Integer)  # 0-5
+    allergens: Mapped[list[str]] = mapped_column(JSON, default=list)  # lowercase
+    price_inr: Mapped[int] = mapped_column(Integer)
+    prep_time_min: Mapped[int] = mapped_column(Integer)
+    rating: Mapped[float] = mapped_column(Float)
+
+    restaurant: Mapped[Restaurant] = relationship(back_populates="dishes")
+
+
+class Cart(Base):
+    """One active cart per user. Cart state lives here, not in chat history."""
+
+    __tablename__ = "carts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    items: Mapped[list["CartItem"]] = relationship(
+        back_populates="cart", cascade="all, delete-orphan", order_by="CartItem.dish_id"
+    )
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (UniqueConstraint("cart_id", "dish_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cart_id: Mapped[str] = mapped_column(ForeignKey("carts.id"), index=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
+    quantity: Mapped[int] = mapped_column(Integer)
+
+    cart: Mapped[Cart] = relationship(back_populates="items")
+    dish: Mapped[Dish] = relationship()
+
+
+class Confirmation(Base):
+    """Issued by preview_order; consumed once by place_order.
+
+    Bound to the user, to a hash of the exact cart contents, and to an expiry time.
+    """
+
+    __tablename__ = "confirmations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    cart_hash: Mapped[str] = mapped_column(String(64))
+    total_inr: Mapped[int] = mapped_column(Integer)
+    high_value: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    confirmation_id: Mapped[str] = mapped_column(ForeignKey("confirmations.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(24), default="PLACED")
+    items: Mapped[list[dict]] = mapped_column(JSON)  # snapshot: dish_id, name, qty, unit_price_inr
+    total_inr: Mapped[int] = mapped_column(Integer)
+    eta_min: Mapped[int] = mapped_column(Integer)
+    delivery_address: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    events: Mapped[list["OrderEvent"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="OrderEvent.id"
+    )
+
+
+class OrderEvent(Base):
+    __tablename__ = "order_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
+    status: Mapped[str] = mapped_column(String(24))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    order: Mapped[Order] = relationship(back_populates="events")
