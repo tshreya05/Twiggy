@@ -7,6 +7,7 @@ import { tokenStore } from "@/lib/api/token";
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
+  usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
 }));
 

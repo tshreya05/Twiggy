@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { PAGE_WIDTH } from "@/components/layout/Page";
 import { Composer } from "@/components/chat/Composer";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { GenieTurn } from "@/components/chat/GenieTurn";
@@ -32,7 +33,7 @@ export function ChatColumn() {
       aria-label="Conversation"
       className="quiet-scroll h-full min-h-0 overflow-y-auto px-4 md:px-6"
     >
-      <div className="mx-auto flex min-h-full max-w-[680px] flex-col">
+      <div className={`mx-auto flex min-h-full ${PAGE_WIDTH} flex-col`}>
         <div className="flex-1 space-y-6 py-6">
           {chat.messages.length === 0 ? (
             <EmptyState />
