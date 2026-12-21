@@ -38,6 +38,8 @@ class GeminiLLM:
         self.api_key = api_key or s.gemini_api_key
         self.model = model or s.gemini_model
         self.thinking_level = thinking_level
+        # Token counts of the most recent call (Gemini's usageMetadata), for evals and cost reporting.
+        self.last_usage: dict = {}
 
     async def stream(self, system: str, contents: list[dict], tools: list[dict],
                      allow_tools: bool = True) -> AsyncIterator[dict]:
@@ -54,6 +56,7 @@ class GeminiLLM:
         if self.thinking_level:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         url = API.format(model=self.model)
+        self.last_usage = {}
         headers = {"x-goog-api-key": self.api_key}
 
         for attempt in range(3):
@@ -79,6 +82,13 @@ class GeminiLLM:
                             if not line.startswith("data: "):
                                 continue
                             chunk = json.loads(line[6:])
+                            if "usageMetadata" in chunk:  # cumulative; the last chunk holds the totals
+                                um = chunk["usageMetadata"]
+                                self.last_usage = {
+                                    "input_tokens": um.get("promptTokenCount", 0),
+                                    "output_tokens": um.get("candidatesTokenCount", 0)
+                                    + um.get("thoughtsTokenCount", 0),
+                                }
                             for cand in chunk.get("candidates", [])[:1]:
                                 for part in cand.get("content", {}).get("parts", []):
                                     if part.get("thought"):

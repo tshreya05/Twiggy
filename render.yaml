@@ -1,0 +1,40 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo. Free plan, no payment card.
+# Values marked `sync: false` are asked for in the dashboard and never stored in the repo.
+services:
+  - type: web
+    name: twiggy-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.8"
+      - key: DATABASE_URL          # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CORS_ORIGINS          # the web service URL, e.g. https://twiggy-web.onrender.com
+        sync: false
+      - key: ORDER_STEP_SECONDS
+        value: "20"
+
+  - type: web
+    name: twiggy-web
+    runtime: node
+    plan: free
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NEXT_PUBLIC_USE_MOCK
+        value: "0"
+      - key: NEXT_PUBLIC_API_BASE_URL   # the API service URL, e.g. https://twiggy-api.onrender.com
+        sync: false

@@ -359,3 +359,15 @@ def test_show_all_uses_total_matches(client, chat, make_token):
     llm2 = FakeLLM([call("search_restaurants", limit=total)], [text("All of them.")])
     events, _ = chat(t, f"Show me all {total} restaurants", llm2, conv)
     assert len(next(d for e, d in events if e == "restaurants")["restaurants"]) == total
+
+
+def test_done_event_reports_usage(client, chat, make_token):
+    class CountingLLM(FakeLLM):
+        async def stream(self, system, contents, tools, allow_tools=True):
+            self.last_usage = {"input_tokens": 100, "output_tokens": 7}
+            async for p in super().stream(system, contents, tools, allow_tools):
+                yield p
+    llm = CountingLLM([call("search_restaurants")], [text("Here.")])
+    events, _ = chat(make_token(), "food?", llm)
+    usage = events[-1][1]["usage"]
+    assert usage == {"model_calls": 2, "tool_calls": 1, "input_tokens": 200, "output_tokens": 14}

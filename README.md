@@ -127,7 +127,31 @@ Full input/output schemas: `tools/list` on `/mcp`, or `app/schemas/tools.py`.
 
 ## Evals
 
-_Day 6. Results will be reported here with honest numbers._
+`evals/run.py` runs the 40 sample intents in `evals/intents.json` through Genie end to end, against a
+fresh copy of the dataset, and judges every outcome in code (no LLM judge): allergens and diet in the cart
+and orders, totals against stated limits, nothing ordered before a "yes", a question for vague requests,
+the extra confirmation above ₹2,000, and injected restaurant text having no effect.
+
+```bash
+python -m evals.run                    # all 40 (about 15 minutes on the free tier)
+python -m evals.run --ids 1,5,6 --delay 6
+```
+
+Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/results/latest.md`.
+Failures and what was changed: `evals/failure_log.md`.
+
+**Latest (partial) run, 21 Dec, `gemini-3.5-flash-lite`, 6 of the 40 intents:** 5 of 6 passed, 0 constraint
+violations, 0 model errors, 3.0 tool calls and 14.7 s per intent on average, 76.7k input / 1.2k output tokens,
+₹0 (free tier). The failure is #5 ("10 paneer biryanis" in Pune): the dataset has no biryani in Pune, so no
+order above ₹2,000 could be shown. The full 40-intent run replaces these numbers.
+
+## Deploy (Render, free plan)
+
+`render.yaml` describes both services. In Render: **New → Blueprint**, pick this repository, then fill in the
+values it asks for: `DATABASE_URL` (Neon connection string), `GEMINI_API_KEY`, `CORS_ORIGINS` (the web
+service's URL) and `NEXT_PUBLIC_API_BASE_URL` (the API's URL). `JWT_SECRET` is generated. No payment card is
+needed. Check `https://<api>/health`: it reports `"db": "postgresql"` once Neon is reachable. Free services
+sleep after ~15 minutes idle, so open both URLs a few minutes before a demo.
 
 ## Docs
 

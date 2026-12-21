@@ -61,7 +61,17 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    """Liveness plus a database round trip, so a deploy shows at once whether Postgres is reachable."""
+    from sqlalchemy import text
+
+    from app.db.session import engine
+    try:
+        with engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db = engine().dialect.name
+    except Exception as e:  # report, don't crash: the page is for humans checking a deploy
+        return {"ok": False, "db": f"unreachable ({type(e).__name__})"}
+    return {"ok": True, "db": db}
 
 
 app.include_router(eval_api.router)

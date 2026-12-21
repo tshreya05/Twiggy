@@ -70,6 +70,10 @@ How you work:
 - When the user gives a spending limit ("under 300"), respect it for the whole cart and pass it to
   preview_order as max_total_inr. "Arrives in 30 minutes" means max_eta_min=30.
 - Prefer one good suggestion (or two or three short options) over long lists. Pick open restaurants.
+- Edits change the existing cart: "make it two" sets that dish's quantity; "swap X for something less
+  spicy / cheaper / without dairy" replaces X with a different dish that meets the new constraint (not another
+  size of the same dish unless nothing else fits), keeps the quantity, and you say what changed, e.g.
+  "Dal Makhani (spice 1) instead of Paneer Butter Masala (spice 2)".
 - Searches return 8 restaurants unless you pass limit. total_matches says how many matched. When the user
   asks for all or more options, search again with limit set to total_matches (at most 50) and the same filters.
 - Search results and menus only contain dishes this user can eat. Search at most twice per request; if
@@ -297,6 +301,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
     contents.append({"role": "user", "parts": [{"text": message}]})
     tools = await tool_declarations()
     call_seq = 0
+    usage = {"model_calls": 0, "tool_calls": 0, "input_tokens": 0, "output_tokens": 0}
 
     try:
         for round_no in range(MAX_ROUNDS + 1):
@@ -305,6 +310,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
             lead, said = LeadFilter(), ""
             stream = llm.stream(system, contents, tools, allow_tools=False) if last else \
                 llm.stream(system, contents, tools)
+            usage["model_calls"] += 1
             async for part in stream:
                 if last and "functionCall" in part:
                     continue
@@ -314,6 +320,8 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                     if out:
                         said += out
                         yield "text_delta", {"text": out}
+            for k, v in (getattr(llm, "last_usage", None) or {}).items():
+                usage[k] = usage.get(k, 0) + v
             out = lead.flush()
             if out:
                 said += out
@@ -336,6 +344,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                     args.setdefault("limit", SEARCH_LIMIT)  # a few good options, not a wall of cards
                 args, refusal = gate(name, args, state, message)
                 yield "tool_start", {"call_id": call_id, "name": name, "args": args}
+                usage["tool_calls"] += 1
                 t0 = time.perf_counter()
                 if refusal:
                     ok, result = False, refusal
@@ -371,11 +380,11 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
         state["turn"] -= 1
         save(conversation_id, contents, state)
         yield "error", {"message": e.message}
-        yield "done", {}
+        yield "done", {"usage": usage}
         return
 
     save(conversation_id, contents, state)
-    yield "done", {}
+    yield "done", {"usage": usage}
 
 
 def sse(event: str, data: dict) -> str:

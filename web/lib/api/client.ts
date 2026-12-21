@@ -11,7 +11,7 @@ export type ChatEvent =
   | { event: "preview_ready"; data: PreviewOrder }
   | { event: "order"; data: OrderView }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: Record<string, never> };
+  | { event: "done"; data: { usage?: { model_calls: number; tool_calls: number; input_tokens: number; output_tokens: number } } };
 
 export interface CartItemRequest { dish_id: string; quantity: number; mode: "increment" | "set" }
 
