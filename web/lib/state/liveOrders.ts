@@ -30,6 +30,8 @@ export interface LiveOrders {
   seed(order: OrderView): void;
   subscribe(id: string, listener: () => void): () => void;
   get(id: string): LiveEntry;
+  /** Aborts every stream and forgets all orders (sign out). */
+  reset(): void;
   /** Number of open streams, for tests. */
   openStreams(): number;
 }
@@ -136,6 +138,11 @@ export function createLiveOrders(
       };
     },
     get: (id) => entries.get(id) ?? EMPTY,
+    reset() {
+      for (const id of subs.keys()) stopStream(id);
+      entries.clear();
+      emit();
+    },
     openStreams: () => [...subs.values()].filter((s) => s.controller).length,
   };
 }

@@ -33,7 +33,7 @@ export default function OrdersPage() {
   }, []);
 
   return (
-    <main className="h-full overflow-y-auto px-4 py-8 md:px-6">
+    <main className="quiet-scroll h-full overflow-y-auto px-4 py-8 md:px-6">
       <div className="mx-auto max-w-4xl">
         <h1 className="font-display text-[28px] leading-tight text-ink">Your orders</h1>
         <div className="mt-6">

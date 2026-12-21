@@ -60,7 +60,7 @@ export default function OrderPage() {
   }
 
   return (
-    <main className="h-full overflow-y-auto px-6 py-8">
+    <main className="quiet-scroll h-full overflow-y-auto px-6 py-8">
       <div className="mx-auto max-w-xl">
         <Link href="/orders" className="text-[13px] text-ink-2 underline">
           All orders

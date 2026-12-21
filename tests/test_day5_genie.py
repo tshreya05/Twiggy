@@ -33,8 +33,9 @@ class FakeLLM:
         self.system = ""
         self.tools: list[dict] = []
 
-    async def stream(self, system, contents, tools):
+    async def stream(self, system, contents, tools, allow_tools=True):
         self.system, self.tools = system, tools
+        self.allow_tools = allow_tools
         self.seen.append(copy.deepcopy(contents))
         resp = self.responses.pop(0)
         if isinstance(resp, Exception):
@@ -310,3 +311,40 @@ def test_stray_fragment_is_not_shown_or_kept(client, chat, make_token):
     llm = FakeLLM([text("Sure.")])
     chat(t, "thanks", llm, conv)
     assert "Status" not in json.dumps(llm.seen[0]) and "Hello! What are you craving?" in json.dumps(llm.seen[0])
+
+
+def test_search_defaults_to_a_few_cards_and_empty_lists_send_no_cards(client, chat, make_token):
+    t = make_token(diet="jain", allergens=[], city="Pune", budget=2000)
+    llm = FakeLLM([call("search_restaurants")], [call("search_restaurants", query="zzz no such thing")],
+                  [call("get_menu", restaurant_id="R089", dish_query="zzz")], [text("Nothing fried, sorry.")])
+    events, _ = chat(t, "something fried", llm)
+    cards = [d for e, d in events if e == "restaurants"]
+    assert len(cards) == 1 and len(cards[0]["restaurants"]) == 5
+    assert next(d for e, d in events if e == "tool_start")["args"]["limit"] == 5
+    assert "dishes" not in names(events)
+
+
+def test_out_of_rounds_ends_with_a_real_answer(client, chat, make_token):
+    t = make_token(diet="jain", allergens=[], city="Pune")
+    rounds = [[call("search_restaurants", query="fried")] for _ in range(genie.MAX_ROUNDS)]
+    llm = FakeLLM(*rounds, [call("search_restaurants"), text("Nothing fried is Jain-friendly nearby; try Vada?")])
+    events, _ = chat(t, "something fried", llm)
+    said = "".join(d["text"] for e, d in events if e == "text_delta")
+    assert said == "Nothing fried is Jain-friendly nearby; try Vada?"
+    assert llm.allow_tools is False  # the last call was told not to use tools
+    assert sum(1 for e, _ in events if e == "tool_start") == genie.MAX_ROUNDS  # the extra call was not run
+
+
+def test_search_only_counts_dishes_the_user_can_eat(client, make_token):
+    from app.db.models import User
+    from app.db.session import session_scope
+    from app.services.auth import verify_token
+    from app.services.catalog import get_menu, search_restaurants
+    t = make_token(diet="jain", allergens=[], city="Pune")
+    with session_scope() as db:
+        user = db.get(User, verify_token(t))
+        res = search_restaurants(db, user, limit=50)
+        for r in res.restaurants:
+            menu = get_menu(db, user, r.restaurant_id)
+            assert r.matching_dish_count == len(menu.dishes) > 0, r.restaurant_id
+        assert "R035" not in {r.restaurant_id for r in res.restaurants}  # no Jain-friendly dishes at all

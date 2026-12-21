@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getApi } from "@/lib/api";
+import { tokenStore } from "@/lib/api/token";
 import { ApiError, MESSAGES } from "@/lib/api/errors";
 import type { Profile } from "@/lib/api/types";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat/reducer";
@@ -39,6 +40,7 @@ export interface GenieContextValue {
   draft: string;
   setDraft(s: string): void;
   focusComposer(): void;
+  signOut(): void;
 }
 
 const GenieContext = createContext<GenieContextValue | null>(null);
@@ -71,6 +73,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartState>(initialCartState);
   const [latestOrderId, setLatestOrderId] = useState<string | null>(null);
 
+  const router = useRouter();
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<string | null>(null);
   const streamingRef = useRef(false);
@@ -180,6 +183,22 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const signOut = useCallback(() => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    streamingRef.current = false;
+    conversationRef.current = null;
+    tokenStore.clear();
+    getApi().signOut();
+    liveOrders.reset();
+    dispatch({ type: "RESET" });
+    setCart(initialCartState);
+    setProfile(null);
+    setDraft("");
+    setLatestOrderId(null);
+    router.replace("/login");
+  }, [router]);
+
   const value = useMemo(
     () => ({
       chat,
@@ -193,8 +212,9 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       draft,
       setDraft,
       focusComposer,
+      signOut,
     }),
-    [chat, send, stop, editCart, cart, latestOrderId, profile, draft, focusComposer],
+    [chat, send, stop, editCart, cart, latestOrderId, profile, draft, focusComposer, signOut],
   );
   return (
     <GenieContext.Provider value={value}>

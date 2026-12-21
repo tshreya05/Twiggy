@@ -16,6 +16,8 @@ export type ChatEvent =
 export interface CartItemRequest { dish_id: string; quantity: number; mode: "increment" | "set" }
 
 export interface ApiClient {
+  /** Drops client-side session data after the token is cleared. Mock mode forgets the signed-in user. */
+  signOut(): void;
   signup(body: { email: string; password: string; name: string }): Promise<{ token: string }>;
   login(body: { email: string; password: string }): Promise<{ token: string }>;
   getMe(): Promise<Profile>;

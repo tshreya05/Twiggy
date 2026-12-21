@@ -24,7 +24,8 @@ class LLMError(Exception):
 
 
 class LLM(Protocol):
-    def stream(self, system: str, contents: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+    def stream(self, system: str, contents: list[dict], tools: list[dict],
+               allow_tools: bool = True) -> AsyncIterator[dict]:
         """Yield the model's response parts as they arrive: {"text": ...} or {"functionCall": {...}}.
         Parts are yielded exactly as received (including any thoughtSignature), because they must be
         sent back unchanged in the next request."""
@@ -38,7 +39,8 @@ class GeminiLLM:
         self.model = model or s.gemini_model
         self.thinking_level = thinking_level
 
-    async def stream(self, system: str, contents: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+    async def stream(self, system: str, contents: list[dict], tools: list[dict],
+                     allow_tools: bool = True) -> AsyncIterator[dict]:
         if not self.api_key:
             raise LLMError("Genie isn't configured yet (no GEMINI_API_KEY).")
         body: dict = {
@@ -47,6 +49,8 @@ class GeminiLLM:
             "tools": [{"functionDeclarations": tools}] if tools else [],
             "generationConfig": {"temperature": 0.3},
         }
+        if tools and not allow_tools:  # declared (the history has calls) but not callable: answer in words
+            body["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
         if self.thinking_level:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         url = API.format(model=self.model)

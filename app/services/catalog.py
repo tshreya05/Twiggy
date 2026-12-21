@@ -42,7 +42,6 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
 
     dish_filters = dict(veg_only=veg_only, max_price=max_price, min_spice=min_spice, max_spice=max_spice,
                         dish_query=None)
-    has_dish_filter = veg_only or max_price is not None or min_spice is not None or max_spice is not None
     results: list[RestaurantSummary] = []
     for r in rows:
         if cuisine and cuisine.lower() not in r.cuisine.lower():
@@ -55,7 +54,8 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
         if max_eta_min is not None and eta > max_eta_min:
             continue
         q = (query or "").strip().lower()
-        matching = [d for d in r.dishes if _dish_matches(d, **dish_filters)]
+        # Only dishes this user can actually order (diet + allergens), so search agrees with get_menu.
+        matching = [d for d in r.dishes if _dish_matches(d, **dish_filters) and not dish_violations(user, d)]
         if q:
             name_hit = q in r.name.lower() or q in r.cuisine.lower()
             dish_hits = [d for d in matching if q in f"{d.name} {d.cuisine}".lower()]
@@ -63,8 +63,8 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
                 continue
             if not name_hit:
                 matching = dish_hits
-        if has_dish_filter and not matching:
-            continue
+        if not matching:
+            continue  # nothing on this menu is safe for the user (or matches the filters)
         results.append(RestaurantSummary(
             restaurant_id=r.id, name=r.name, cuisine=r.cuisine, city=r.city, rating=r.rating, is_open=r.open,
             open_hours=r.open_hours, price_band=r.price_band,

@@ -67,6 +67,10 @@ export async function request<T>(method: string, path: string, body?: unknown, s
 }
 
 export class HttpApi implements ApiClient {
+  signOut(): void {
+    /* The server holds no session we need to drop; the token is cleared by the caller. */
+  }
+
   signup(body: { email: string; password: string; name: string }) {
     return request<{ token: string }>("POST", "/api/auth/signup", body);
   }

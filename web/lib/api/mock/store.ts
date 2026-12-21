@@ -47,6 +47,16 @@ export function saveState(state: MockState): void {
   }
 }
 
+/** Sign out: keep saved mock data, but forget the signed-in user and the in-progress cart and chat. */
+export function clearMockSession(): void {
+  const state = loadState();
+  state.users = {};
+  state.cart = { restaurant_id: null, lines: [], lastChanged: null };
+  state.preview = null;
+  state.conversation_id = null;
+  saveState(state);
+}
+
 /** Test and demo helper: discard saved state. */
 export function resetState(): void {
   memory = null;

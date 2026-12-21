@@ -39,6 +39,26 @@ html {
   background-color: var(--paper);
 }
 
+/* Scroll areas inside the app: no visible bar at rest, a thin one while hovered. Wheel, touch and
+   keyboard scrolling work as usual. */
+.quiet-scroll {
+  scrollbar-width: none;
+}
+.quiet-scroll:hover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.quiet-scroll::-webkit-scrollbar {
+  width: 0;
+}
+.quiet-scroll:hover::-webkit-scrollbar {
+  width: 6px;
+}
+.quiet-scroll::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 3px;
+}
+
 body {
   @apply bg-paper text-ink font-sans;
   font-size: 15px;

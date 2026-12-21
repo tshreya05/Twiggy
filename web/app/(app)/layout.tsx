@@ -7,9 +7,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <RequireAuth>
       <GenieProvider>
-        <div className="flex h-dvh flex-col">
+        <div className="flex h-dvh flex-col overflow-hidden">
           <TopBar />
-          <div className="min-h-0 flex-1">{children}</div>
+          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
         </div>
       </GenieProvider>
     </RequireAuth>

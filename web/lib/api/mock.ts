@@ -8,7 +8,7 @@ import { handleUnauthorized, tokenStore } from "./token";
 import type { CartView, OrderView, Profile } from "./types";
 import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant } from "./mock/rules";
 import { DEMO_PROFILE, type MockState } from "./mock/seed";
-import { delay, loadState, saveState } from "./mock/store";
+import { clearMockSession, delay, loadState, saveState } from "./mock/store";
 
 const ORDER_POLL_MS = 500;
 export { MAX_QUANTITY };
@@ -36,6 +36,10 @@ function tokenFor(email: string): string {
 }
 
 export class MockApi implements ApiClient {
+  signOut(): void {
+    clearMockSession();
+  }
+
   /** `timing` lets tests shorten or skip chat delays. Defaults follow the spec. */
   constructor(private readonly timing: Partial<ChatTiming> = {}) {}
   async signup(body: { email: string; password: string; name: string }): Promise<{ token: string }> {

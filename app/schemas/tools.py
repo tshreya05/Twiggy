@@ -36,7 +36,7 @@ class RestaurantSummary(BaseModel):
     distance_km: float = Field(description="Estimated road distance from the user's delivery address.")
     eta_min: int = Field(description="Estimated delivery time: prep + travel + handoff (see ARCHITECTURE.md).")
     cheapest_dish_inr: int | None
-    matching_dish_count: int = Field(description="Dishes at this restaurant that match the dish-level filters.")
+    matching_dish_count: int = Field(description="Dishes at this restaurant that match the filters and are safe for this user (diet and allergens). Restaurants with none are left out.")
     description: str = Field(description=UNTRUSTED)
 
 

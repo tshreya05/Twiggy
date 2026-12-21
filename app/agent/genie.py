@@ -39,6 +39,7 @@ log = logging.getLogger("twiggy.genie")
 
 MAX_ROUNDS = 8  # model <-> tools round trips per user message
 MAX_HISTORY = 40  # contents kept per conversation
+SEARCH_LIMIT = 5  # restaurants per search unless the model asks for more
 IST = timezone(timedelta(hours=5, minutes=30))
 DIET_LABEL = {"veg": "vegetarian (no meat, fish or egg)", "eggetarian": "eggetarian (vegetarian plus egg)",
               "jain": "Jain (vegetarian, no egg, Jain-friendly dishes only)", "nonveg": "non-vegetarian (anything)"}
@@ -69,6 +70,9 @@ How you work:
 - When the user gives a spending limit ("under 300"), respect it for the whole cart and pass it to
   preview_order as max_total_inr. "Arrives in 30 minutes" means max_eta_min=30.
 - Prefer one good suggestion (or two or three short options) over long lists. Pick open restaurants.
+- Search results and menus only contain dishes this user can eat. Search at most twice per request; if
+  that finds nothing, say so and suggest the closest thing you did find. Words like "fried", "light" or
+  "healthy" are not in dish names: judge from the names (pakora, vada, samosa, fries, fried rice).
 
 Ordering, always in this order:
 1. Build the cart with add_to_cart (one restaurant per cart).
@@ -130,8 +134,10 @@ def for_model(name: str, result: dict) -> dict:
 def ui_events(name: str, result: dict) -> list[Event]:
     """Cards for the web app, from a successful tool result."""
     if name == "search_restaurants":
-        return [("restaurants", {"restaurants": result["restaurants"]})]
+        return [("restaurants", {"restaurants": result["restaurants"]})] if result["restaurants"] else []
     if name == "get_menu":
+        if not result["dishes"]:
+            return []  # nothing to show: the model explains in words
         return [("dishes", {"restaurant_id": result["restaurant_id"], "restaurant_name": result["restaurant_name"],
                             "dishes": result["dishes"]})]
     if name == "add_to_cart":
@@ -287,10 +293,15 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
     call_seq = 0
 
     try:
-        for _ in range(MAX_ROUNDS):
+        for round_no in range(MAX_ROUNDS + 1):
+            last = round_no == MAX_ROUNDS  # out of tool rounds: the model must answer with what it has
             parts: list[dict] = []
             lead, said = LeadFilter(), ""
-            async for part in llm.stream(system, contents, tools):
+            stream = llm.stream(system, contents, tools, allow_tools=False) if last else \
+                llm.stream(system, contents, tools)
+            async for part in stream:
+                if last and "functionCall" in part:
+                    continue
                 parts.append(part)
                 if part.get("text"):
                     out = lead.feed(part["text"])
@@ -308,13 +319,15 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
             contents.append({"role": "model", "parts": clean_parts(parts, said)})
 
             calls = [p["functionCall"] for p in parts if "functionCall" in p]
-            if not calls:
+            if not calls or last:
                 break
             responses = []
             for fc in calls:
                 call_seq += 1
                 call_id = fc.get("id") or f"call_{state['turn']}_{call_seq}"
                 name, args = fc.get("name", ""), dict(fc.get("args") or {})
+                if name == "search_restaurants":
+                    args.setdefault("limit", SEARCH_LIMIT)  # a few good options, not a wall of cards
                 args, refusal = gate(name, args, state, message)
                 yield "tool_start", {"call_id": call_id, "name": name, "args": args}
                 t0 = time.perf_counter()

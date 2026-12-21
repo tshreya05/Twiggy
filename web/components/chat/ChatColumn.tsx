@@ -30,7 +30,7 @@ export function ChatColumn() {
       onScroll={onScroll}
       role="log"
       aria-label="Conversation"
-      className="h-full min-h-0 overflow-y-auto px-4 md:px-6"
+      className="quiet-scroll h-full min-h-0 overflow-y-auto px-4 md:px-6"
     >
       <div className="mx-auto flex min-h-full max-w-[680px] flex-col">
         <div className="flex-1 space-y-6 py-6">

@@ -38,6 +38,7 @@ export interface ChatState {
 export type Action =
   | { type: "USER_SENT"; id: string; genieId: string; text: string }
   | { type: "STREAM_EVENT"; event: ChatEvent }
+  | { type: "RESET" }
   | { type: "TURN_FINISHED"; reason: "done" | "stopped" | "error"; error?: string };
 
 export const initialChatState: ChatState = { conversationId: null, messages: [], streaming: false };
@@ -57,6 +58,9 @@ function addPart(m: GenieMessage, part: Part): GenieMessage {
 
 export function chatReducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
+    case "RESET":
+      return initialChatState;
+
     case "USER_SENT":
       return {
         ...state,
