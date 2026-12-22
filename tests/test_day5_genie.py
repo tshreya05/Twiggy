@@ -112,11 +112,12 @@ def test_order_flow_streams_events_and_needs_a_yes_next_turn(client, chat, make_
     assert "something spicy under 300" in all_text_sent(llm2)
 
 
-def test_tools_offered_to_the_model_are_the_8_mcp_tools(client, chat, make_token):
+def test_tools_offered_to_the_model_are_the_8_mcp_tools_plus_past_orders(client, chat, make_token):
     llm = FakeLLM([text("Hi!")])
     chat(make_token(), "hello", llm)
     assert {t["name"] for t in llm.tools} == {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
-                                             "preview_order", "place_order", "track_order", "cancel_order"}
+                                             "preview_order", "place_order", "track_order", "cancel_order",
+                                             "past_orders"}
     assert all(t["parametersJsonSchema"]["type"] == "object" for t in llm.tools)
 
 

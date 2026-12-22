@@ -40,6 +40,7 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/schemas/tools.py` | Typed output schemas of the 8 MCP tools |
 | `app/mcp/server.py` | MCP tools, typed inputs, bearer auth |
 | `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `cart.py`, `orders.py` (incl. SSE), `chat.py` (Genie, SSE) |
+| `app/services/history.py` | A user's own past orders, for "the usual" and reorders (Genie only) |
 | `app/agent/genie.py` | Genie's loop: system prompt from the profile, tool calls, consent gates, UI events, history |
 | `app/agent/gemini.py` | Streaming Gemini client (REST, function calling), behind a small `LLM` protocol |
 | `app/agent/confirm.py` | Reads the user's own words: a clear yes, a stated amount, a request to cancel |
@@ -150,6 +151,11 @@ can skip it.
 - **Tools.** Genie uses the same 8 tools as the MCP server and calls them in-process as the signed-in user,
   so it gets the same validation and the same refusals. The function declarations sent to Gemini are made
   from the MCP server's own tool list, so the two can't drift apart.
+- **"The usual".** Genie has one extra tool of its own, `past_orders` (`app/services/history.py`): the signed-in
+  user's most-ordered dishes (ties go to the most recent) and last three orders, without cancelled ones. It is
+  read-only and is not on the MCP server, which exposes exactly the 8 ordering tools. Each dish is re-checked
+  against today's profile, city and opening hours, so an old order can't bring back a dish the user has since
+  ruled out; `add_to_cart` and the consent gate then apply as usual. A user with no orders gets a question.
 - **Loop.** The model streams text and function calls. Code runs each call, sends the result back, and
   repeats, for at most 8 rounds per message. Each tool result also becomes a UI event (restaurant and
   dish cards, the cart, the preview card, the order tracker), and the trace shows each call's

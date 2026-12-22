@@ -1,4 +1,5 @@
-"""Genie: the chat agent. Gemini plans; the same 8 MCP tools act; code enforces consent.
+"""Genie: the chat agent. Gemini plans; the same 8 MCP tools act (plus a read-only look at past
+orders); code enforces consent.
 
 One user message is one turn: the model may call tools for a few rounds, then answers. The turn is
 streamed as events (see docs/ui_brief_kiro.md, "Chat stream events").
@@ -22,6 +23,7 @@ import time
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 
+import anyio
 from mcp.server.auth.middleware.auth_context import auth_context_var
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
@@ -33,6 +35,7 @@ from app.agent.gemini import LLM, LLMError
 from app.db.models import Conversation, User
 from app.db.session import session_scope
 from app.mcp.server import mcp
+from app.services import history
 from app.services.errors import NotFound
 
 log = logging.getLogger("twiggy.genie")
@@ -43,6 +46,14 @@ SEARCH_LIMIT = 8  # restaurants per search unless the model asks for more
 IST = timezone(timedelta(hours=5, minutes=30))
 DIET_LABEL = {"veg": "vegetarian (no meat, fish or egg)", "eggetarian": "eggetarian (vegetarian plus egg)",
               "jain": "Jain (vegetarian, no egg, Jain-friendly dishes only)", "nonveg": "non-vegetarian (anything)"}
+
+# Genie's one extra tool. It stays off the MCP server, which exposes exactly the 8 ordering tools.
+PAST_ORDERS = {
+    "name": "past_orders",
+    "description": "The user's own past orders: the dishes they order most, and their latest orders. Use it when they "
+                   "refer to something ordered before (\"the usual\", \"same as last time\", \"reorder\"). Read-only.",
+    "parametersJsonSchema": {"type": "object", "properties": {}},
+}
 
 Event = tuple[str, dict]
 
@@ -74,6 +85,12 @@ How you work:
 - When the user gives a spending limit ("under 300"), respect it for the whole cart and pass it to
   preview_order as max_total_inr. "Arrives in 30 minutes" means max_eta_min=30.
 - Prefer one good suggestion (or two or three short options) over long lists. Pick open restaurants.
+- "The usual", "same as last time", "reorder my X order": call past_orders first, never guess. For the usual,
+  take the first most_ordered dish with can_order_now true; for a reorder, take that order's items from
+  recent_orders. Add them in the same quantities with mode "set", then preview, and say why you chose it
+  ("you've ordered this 3 times"). If a dish has can_order_now false, never add it: say why in plain words, then
+  offer the next one that can be ordered. If orders_counted is 0, say you don't know their usual yet and ask what
+  they feel like.
 - Edits change the existing cart: "make it two" sets that dish's quantity; "swap X for something less
   spicy / cheaper / without dairy" replaces X with a different dish that meets the new constraint (not another
   size of the same dish unless nothing else fits), keeps the quantity, and you say what changed, e.g.
@@ -99,15 +116,27 @@ few bullets at most. Don't repeat lists the app already shows as cards (restaura
 # ---------------------------------------------------------------- tool plumbing
 
 async def tool_declarations() -> list[dict]:
-    """Gemini function declarations, generated from the MCP server's own tool list."""
+    """Gemini function declarations: the MCP server's own tool list, plus past_orders."""
     out = []
     for t in await mcp.list_tools():
         out.append({"name": t.name, "description": t.description or "", "parametersJsonSchema": t.input_schema})
-    return out
+    return [*out, PAST_ORDERS]
+
+
+def _past_orders(user_id: str) -> dict:
+    with session_scope() as db:
+        return history.past_orders(db, db.get(User, user_id))
 
 
 async def call_tool(user_id: str, name: str, args: dict) -> tuple[bool, dict | str]:
-    """Call one of the 8 MCP tools in-process as this user: same validation and rules as /mcp."""
+    """Call one of the 8 MCP tools in-process as this user: same validation and rules as /mcp.
+    past_orders is Genie's own; its user is always the signed-in one, whatever arguments the model sends."""
+    if name == PAST_ORDERS["name"]:
+        try:
+            return True, await anyio.to_thread.run_sync(_past_orders, user_id)
+        except Exception as e:
+            log.exception("past_orders failed")
+            return False, f"INTERNAL: the {name} tool failed ({type(e).__name__})"
     token = auth_context_var.set(AuthenticatedUser(AccessToken(token="genie", client_id=user_id, subject=user_id,
                                                                scopes=[])))
     try:
