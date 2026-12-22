@@ -1,9 +1,11 @@
 import { chatEvents } from "../chat/events";
-import type { ApiClient, CartItemRequest, ChatEvent, PlaceOrderRequest } from "./client";
+import type {
+  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuFilters, MenuResult, PlaceOrderRequest,
+} from "./client";
 import { parseSSE } from "../sse/parse";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, PreviewOrder, Profile } from "./types";
+import type { CartView, OrderView, PreviewOrder, Profile, RestaurantSummary } from "./types";
 
 function baseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
@@ -71,6 +73,14 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   }
 }
 
+/** "?a=1&b=x" from the filters that are set, or "". */
+function queryString(filters: object): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s && `?${s}`;
+}
+
 export class HttpApi implements ApiClient {
   signOut(): void {
     /* The server holds no session we need to drop; the token is cleared by the caller. */
@@ -87,6 +97,12 @@ export class HttpApi implements ApiClient {
   }
   updateMe(profile: Profile) {
     return request<Profile>("PUT", "/api/me", profile);
+  }
+  searchRestaurants(filters: BrowseFilters) {
+    return request<{ restaurants: RestaurantSummary[]; total_matches: number }>("GET", `/api/restaurants${queryString(filters)}`);
+  }
+  getMenu(restaurantId: string, filters: MenuFilters) {
+    return request<MenuResult>("GET", `/api/restaurants/${encodeURIComponent(restaurantId)}/menu${queryString(filters)}`);
   }
   getCart() {
     return request<CartView>("GET", "/api/cart");

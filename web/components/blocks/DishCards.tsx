@@ -52,10 +52,13 @@ function DishCard({
   dish: d,
   notice,
   onAdd,
+  onSwitch,
 }: {
   dish: MenuDish;
   notice: string | null;
   onAdd: () => void;
+  /** Set when the cart holds another restaurant's dishes: empties it and adds this one. */
+  onSwitch: (() => void) | null;
 }) {
   const { title, size } = splitDishName(d.name);
   return (
@@ -72,6 +75,10 @@ function DishCard({
       <div className="flex flex-1 flex-col gap-1 p-3">
         <p className="line-clamp-2 font-medium leading-snug text-ink">{title}</p>
         {size && <p className="text-[12px] leading-tight text-ink-2">{size}</p>}
+        {/* Many menus list a dish twice under one name; these are what tells the two apart. */}
+        <p className="text-[12px] leading-tight tabular-nums text-ink-2">
+          Rated {d.rating.toFixed(1)} · {d.prep_time_min} min prep
+        </p>
         <SpiceMarks level={d.spice_level} />
         {d.allergens.length > 0 && (
           <p className="text-[12px] leading-snug text-ink-2">{d.allergens.join(", ").replaceAll("_", " ")}</p>
@@ -82,6 +89,11 @@ function DishCard({
         <p aria-live="polite" className="text-[12px] text-ink-2">
           {notice}
         </p>
+        {onSwitch && (
+          <TextButton onClick={onSwitch} className="-ml-2 min-h-8 self-start text-[13px]">
+            Start a new cart
+          </TextButton>
+        )}
         <div className="mt-auto flex items-center justify-between pt-2">
           <Price value={d.price_inr} className="text-ink" />
           <TextButton
@@ -102,6 +114,7 @@ function DishCard({
 export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string }) {
   const { editCart, cart } = useGenie();
   const [shownId, setShownId] = useState<string | null>(null);
+  const [otherCart, setOtherCart] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
   const [more, setMore] = useState({ prev: false, next: false });
@@ -137,10 +150,12 @@ export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string
     el.scrollBy({ left: dir * 2 * (CARD_PX + GAP_PX), behavior: reduced ? "auto" : "smooth" });
   }
 
-  async function add(id: string) {
-    await editCart(id, 1, "increment");
+  async function add(id: string, clearFirst = false) {
+    const code = await (clearFirst ? editCart(id, 1, "increment", true) : editCart(id, 1, "increment"));
     setShownId(id);
+    setOtherCart(code === "DIFFERENT_RESTAURANT");
     if (timer.current) clearTimeout(timer.current);
+    if (code === "DIFFERENT_RESTAURANT") return; // stays until the user decides
     timer.current = setTimeout(() => setShownId(null), MESSAGE_MS);
   }
 
@@ -160,6 +175,7 @@ export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string
               dish={d}
               notice={shownId === d.dish_id ? cart.notice : null}
               onAdd={() => void add(d.dish_id)}
+              onSwitch={otherCart && shownId === d.dish_id ? () => void add(d.dish_id, true) : null}
             />
           ))}
         </ul>

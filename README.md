@@ -48,6 +48,8 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 | `POST /api/auth/signup {email, password, name}` → `{token}` | Create an account (password ≥ 8 chars) |
 | `POST /api/auth/login {email, password}` → `{token}` | Sign in |
 | `GET /api/me`, `PUT /api/me` | Read / update profile: city, address, diet, allergens, budget |
+| `GET /api/restaurants` | Search the user's city (`query`, `cuisine`, `max_price`, `min_spice`, `min_rating`, `max_eta_min`). Same service as `search_restaurants` |
+| `GET /api/restaurants/{id}/menu` | Dishes that are safe for the user (`dish_query`, `max_price`, `min_spice`). Same service as `get_menu` |
 | `GET /api/cart` | The cart (same as `view_cart`) |
 | `POST /api/cart/items {dish_id, quantity, mode, clear_cart_first?}` | Same as `add_to_cart` |
 | `GET /api/orders`, `GET /api/orders/{id}` | The user's orders (newest first) / one order |

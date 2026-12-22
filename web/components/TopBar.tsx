@@ -11,6 +11,7 @@ export function TopBar() {
   const path = usePathname() ?? "/";
   // The current section reads in ink; the others stay muted.
   const tone = (active: boolean) => (active ? "text-ink" : "text-ink-2 hover:text-ink");
+  const onBrowse = path.startsWith("/browse");
   const onOrders = path.startsWith("/orders");
   const onProfile = path.startsWith("/profile");
   return (
@@ -19,6 +20,9 @@ export function TopBar() {
         <Wordmark />
       </Link>
       <nav aria-label="Main" className="flex min-w-0 items-center gap-4">
+        <Link href="/browse" aria-current={onBrowse ? "page" : undefined} className={`shrink-0 text-[13px] ${tone(onBrowse)}`}>
+          Browse
+        </Link>
         <Link href="/orders" aria-current={onOrders ? "page" : undefined} className={`shrink-0 text-[13px] ${tone(onOrders)}`}>
           Orders
         </Link>

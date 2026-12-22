@@ -1,13 +1,15 @@
 import { chatEvents } from "../chat/events";
-import type { ApiClient, CartItemRequest, ChatEvent, PlaceOrderRequest } from "./client";
+import type {
+  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuFilters, MenuResult, PlaceOrderRequest,
+} from "./client";
 import { parseSSE } from "../sse/parse";
 import { abortableSleep, makePreview, placeOrder, runChat, type ChatTiming } from "./mock/chatScript";
 import { toByteStream } from "./mock/encode";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, PreviewOrder, Profile } from "./types";
-import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant } from "./mock/rules";
-import { DEMO_PROFILE, type MockState } from "./mock/seed";
+import type { CartView, OrderView, PreviewOrder, Profile, RestaurantSummary } from "./types";
+import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant, restaurantSummary, toMenuDish } from "./mock/rules";
+import { DEMO_PROFILE, DISHES, RESTAURANTS, type MockState } from "./mock/seed";
 import { clearMockSession, delay, loadState, saveState } from "./mock/store";
 
 const ORDER_POLL_MS = 500;
@@ -78,6 +80,47 @@ export class MockApi implements ApiClient {
     return clone(state.profile);
   }
 
+  async searchRestaurants(f: BrowseFilters): Promise<{ restaurants: RestaurantSummary[]; total_matches: number }> {
+    requireToken();
+    await delay();
+    const { profile } = loadState();
+    const q = f.query?.trim().toLowerCase() ?? "";
+    const restaurants = RESTAURANTS.flatMap((r) => {
+      if (f.cuisine && r.cuisine !== f.cuisine) return [];
+      if (f.min_rating !== undefined && r.rating < f.min_rating) return [];
+      if (f.max_eta_min !== undefined && r.eta_min > f.max_eta_min) return [];
+      const nameHit = `${r.name} ${r.cuisine}`.toLowerCase().includes(q);
+      const dishes = this.safeDishes(r.restaurant_id, { ...f, dish_query: nameHit ? "" : q }).safe;
+      if (dishes.length === 0) return [];
+      return [{
+        ...restaurantSummary(r, profile),
+        cheapest_dish_inr: Math.min(...dishes.map((d) => d.price_inr)), matching_dish_count: dishes.length,
+      }];
+    }).sort((a, b) => Number(b.is_open) - Number(a.is_open) || a.eta_min - b.eta_min);
+    return { restaurants, total_matches: restaurants.length };
+  }
+
+  async getMenu(restaurantId: string, f: MenuFilters): Promise<MenuResult> {
+    requireToken();
+    await delay();
+    const r = findRestaurant(restaurantId);
+    if (!r) fail(404, "NOT_FOUND", "We couldn't find that restaurant.");
+    const { safe, hidden } = this.safeDishes(restaurantId, f);
+    return { restaurant_id: r.restaurant_id, restaurant_name: r.name, dishes: safe, hidden_unsafe_count: hidden };
+  }
+
+  private safeDishes(restaurantId: string, f: MenuFilters) {
+    const { profile } = loadState();
+    const q = f.dish_query?.toLowerCase() ?? "";
+    const all = DISHES.filter(
+      (d) =>
+        d.restaurant_id === restaurantId && `${d.name} ${d.cuisine}`.toLowerCase().includes(q) &&
+        d.price_inr <= (f.max_price ?? Infinity) && d.spice_level >= (f.min_spice ?? 0),
+    ).map((d) => toMenuDish(d, profile));
+    const safe = all.filter((d) => d.safe_for_user);
+    return { safe, hidden: all.length - safe.length };
+  }
+
   async getCart(): Promise<CartView> {
     requireToken();
     await delay();
@@ -91,6 +134,8 @@ export class MockApi implements ApiClient {
     const dish = findDish(body.dish_id);
     if (!dish) fail(404, "NOT_FOUND", "We couldn't find that dish.");
 
+    // As on the server: the old cart goes only if the new dish is accepted (nothing is saved on a failure).
+    if (body.clear_cart_first) state.cart = { restaurant_id: null, lines: [], lastChanged: null };
     const lines = state.cart.lines;
     const existing = lines.find((l) => l.dish_id === dish.dish_id);
     const target = body.mode === "set" ? body.quantity : (existing?.quantity ?? 0) + body.quantity;

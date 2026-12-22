@@ -14,6 +14,11 @@ export function MobileSheet({ summary, children }: MobileSheetProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
+  // "/#cart" is the Browse page's "View cart" link.
+  useEffect(() => {
+    if (window.location.hash === "#cart") setOpen(true);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

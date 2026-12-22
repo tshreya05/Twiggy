@@ -13,7 +13,14 @@ export type ChatEvent =
   | { event: "error"; data: { message: string } }
   | { event: "done"; data: { usage?: { model_calls: number; tool_calls: number; input_tokens: number; output_tokens: number } } };
 
-export interface CartItemRequest { dish_id: string; quantity: number; mode: "increment" | "set" }
+export interface CartItemRequest { dish_id: string; quantity: number; mode: "increment" | "set"; clear_cart_first?: boolean }
+
+/** Filters for browsing. Only restaurants in the user's own city are ever returned. */
+export interface BrowseFilters {
+  query?: string; cuisine?: string; max_price?: number; min_spice?: number; min_rating?: number; max_eta_min?: number;
+}
+export interface MenuFilters { dish_query?: string; max_price?: number; min_spice?: number }
+export interface MenuResult { restaurant_id: string; restaurant_name: string; dishes: MenuDish[]; hidden_unsafe_count: number }
 
 export interface PlaceOrderRequest { confirmation_id: string; confirmed_total_inr: number | null }
 
@@ -24,6 +31,9 @@ export interface ApiClient {
   login(body: { email: string; password: string }): Promise<{ token: string }>;
   getMe(): Promise<Profile>;
   updateMe(profile: Profile): Promise<Profile>;
+  searchRestaurants(filters: BrowseFilters): Promise<{ restaurants: RestaurantSummary[]; total_matches: number }>;
+  /** Only dishes that are safe for the user; `hidden_unsafe_count` says how many were left out. */
+  getMenu(restaurantId: string, filters: MenuFilters): Promise<MenuResult>;
   getCart(): Promise<CartView>;
   updateCartItem(body: CartItemRequest): Promise<{ message: string; cart: CartView }>;
   /** Checks the cart and returns what would be ordered. Places nothing. */

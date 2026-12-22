@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { InlineOrder } from "@/components/blocks/InlineOrder";
 import { PreviewCard } from "@/components/blocks/PreviewCard";
 import { RestaurantList, RestaurantMenu } from "@/components/blocks/RestaurantList";
@@ -40,7 +41,18 @@ export function GenieTurn({ message }: { message: GenieMessage }) {
         {groupParts(message.parts).map((part, i) => (
           <PartView key={i} part={part} />
         ))}
-        {message.status === "error" && message.error && <p className="text-chili">{message.error}</p>}
+        {message.status === "error" && message.error && (
+          <div>
+            <p className="text-chili">{message.error}</p>
+            <p className="mt-1 text-[13px] text-ink-2">
+              You can still{" "}
+              <Link href="/browse" className="underline hover:text-ink">
+                browse restaurants
+              </Link>{" "}
+              and order from your cart.
+            </p>
+          </div>
+        )}
         {message.status === "stopped" && <p className="text-[13px] text-ink-2">Stopped.</p>}
       </div>
     </div>

@@ -39,7 +39,7 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/services/catalog.py` | Search and menus |
 | `app/schemas/tools.py` | Typed output schemas of the 8 MCP tools |
 | `app/mcp/server.py` | MCP tools, typed inputs, bearer auth |
-| `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `cart.py`, `orders.py` (incl. SSE), `chat.py` (Genie, SSE) |
+| `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `restaurants.py` (search and menus for the Browse page), `cart.py`, `orders.py` (incl. SSE), `chat.py` (Genie, SSE) |
 | `app/services/history.py` | A user's own past orders, for "the usual" and reorders (Genie only) |
 | `app/agent/genie.py` | Genie's loop: system prompt from the profile, tool calls, consent gates, UI events, history |
 | `app/agent/gemini.py` | Streaming Gemini client (REST, function calling), behind a small `LLM` protocol |
@@ -146,7 +146,8 @@ can skip it.
 
 Every route to an order goes through these two functions: the MCP tools, Genie, and the cart panel's
 **Review order** button (`POST /api/orders/preview`, then `POST /api/orders`). The button needs no model, so
-checkout still works when the LLM is down or out of quota. When the amount must be confirmed, the web app sends
+checkout still works when the LLM is down or out of quota, as does finding food on the **Browse** page
+(`GET /api/restaurants` and `/api/restaurants/{id}/menu`, the same service functions as the MCP tools). When the amount must be confirmed, the web app sends
 the total the user ticked and the server compares it with the stored one; it never trusts a bare "confirmed" flag.
 
 ## Genie (the chat agent)

@@ -32,13 +32,16 @@ export interface GenieContextValue {
   chat: ChatState;
   send(text: string): void;
   stop(): void;
-  editCart(dish_id: string, quantity: number, mode: "increment" | "set"): Promise<void>;
+  /** Resolves to the server's error code when refused, otherwise null. The message goes to `cart.notice`. */
+  editCart(dish_id: string, quantity: number, mode: "increment" | "set", clearFirst?: boolean): Promise<string | null>;
   /** Previews the cart. Throws ApiError. */
   previewOrder(): Promise<PreviewOrder>;
   /** Places a previewed order and shows its receipt. Throws ApiError. */
   placeOrder(confirmationId: string, confirmedTotal: number | null): Promise<void>;
   cart: CartState;
   latestOrderId: string | null;
+  /** Whether the user has ever ordered; null until known. */
+  hasOrdered: boolean | null;
   profile: Profile | null;
   setProfile(p: Profile): void;
   draft: string;
@@ -77,6 +80,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartState>(initialCartState);
   const [latestOrderId, setLatestOrderId] = useState<string | null>(null);
 
+  const [hasOrdered, setHasOrdered] = useState<boolean | null>(null);
+
   const router = useRouter();
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<string | null>(null);
@@ -108,6 +113,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       } else {
         setCart((prev) => ({ ...prev, loading: false }));
       }
+      setHasOrdered(o.status === "fulfilled" && o.value.some((x) => x.status !== "CANCELLED"));
       if (o.status === "fulfilled") setLatestOrderId(pickLatestActive(o.value)?.order_id ?? null);
     });
   }, []);
@@ -158,6 +164,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
             setCart((prev) => applyCartView(prev, event.data));
           } else if (event.event === "order") {
             liveOrders.seed(event.data);
+            setHasOrdered(true);
             setLatestOrderId(event.data.order_id);
           }
         }
@@ -181,13 +188,15 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     controllerRef.current?.abort();
   }, []);
 
-  const editCart = useCallback(async (dish_id: string, quantity: number, mode: "increment" | "set") => {
+  const editCart = useCallback(async (dish_id: string, quantity: number, mode: "increment" | "set", clearFirst = false) => {
     try {
-      const res = await getApi().updateCartItem({ dish_id, quantity, mode });
+      const res = await getApi().updateCartItem({ dish_id, quantity, mode, clear_cart_first: clearFirst });
       setCart((prev) => applyCartEdit(prev, { ok: true, message: res.message, cart: res.cart }));
+      return null;
     } catch (err) {
       const message = err instanceof ApiError && err.kind !== "unauthorized" ? err.message : MESSAGES.generic;
       setCart((prev) => applyCartEdit(prev, { ok: false, message }));
+      return (err instanceof ApiError && err.code) || "FAILED";
     }
   }, []);
 
@@ -205,6 +214,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           confirmed_total_inr: confirmedTotal,
         });
         liveOrders.seed(order);
+        setHasOrdered(true);
         setLatestOrderId(order.order_id);
         setCart((prev) => ({
           ...prev,
@@ -236,6 +246,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setDraft("");
     setLatestOrderId(null);
+    setHasOrdered(null);
     router.replace("/login");
   }, [router]);
 
@@ -249,6 +260,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       placeOrder,
       cart,
       latestOrderId,
+      hasOrdered,
       profile,
       setProfile,
       draft,
@@ -256,7 +268,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       focusComposer,
       signOut,
     }),
-    [chat, send, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, profile, draft, focusComposer, signOut],
+    [chat, send, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, hasOrdered, profile, draft, focusComposer, signOut],
   );
   return (
     <GenieContext.Provider value={value}>

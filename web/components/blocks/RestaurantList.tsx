@@ -7,7 +7,7 @@ import { formatINR } from "@/lib/format";
 import type { MenuDish, RestaurantSummary } from "@/lib/api/types";
 import type { RestaurantEntry } from "@/lib/chat/group";
 
-function RestaurantLine({ r }: { r: RestaurantSummary }) {
+export function RestaurantLine({ r, describe = true }: { r: RestaurantSummary; describe?: boolean }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -22,7 +22,7 @@ function RestaurantLine({ r }: { r: RestaurantSummary }) {
           </span>
         )}
       </div>
-      {r.description && <p className="mt-1 text-[13px]">{r.description}</p>}
+      {describe && r.description && <p className="mt-1 text-[13px]">{r.description}</p>}
     </>
   );
 }

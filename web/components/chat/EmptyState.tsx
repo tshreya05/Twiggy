@@ -1,24 +1,20 @@
 "use client";
 
+import Link from "next/link";
+import { suggestions } from "@/lib/suggestions";
 import { useGenie } from "@/lib/state/GenieProvider";
 
-export const SUGGESTIONS = [
-  "Something spicy under ₹300, quick",
-  "My usual from last week",
-  "Dinner for two, no dairy",
-  "Track my order",
-] as const;
-
 export function EmptyState() {
-  const { profile, send } = useGenie();
+  const { profile, send, hasOrdered, latestOrderId } = useGenie();
   const name = profile?.name?.trim();
   return (
     <div className="pt-8 md:pt-16">
       <h1 className="font-display text-[32px] font-normal leading-tight text-ink">
         {name ? `Hello, ${name}.` : "Hello."} What are you craving?
       </h1>
-      <ul className="mt-6 divide-y divide-rule border-y border-rule">
-        {SUGGESTIONS.map((s) => (
+      {/* Hidden, but holding its space, until we know whether there are past orders: no text swaps under the cursor. */}
+      <ul className={`mt-6 divide-y divide-rule border-y border-rule ${hasOrdered === null ? "invisible" : ""}`}>
+        {suggestions(hasOrdered === true, latestOrderId !== null).map((s) => (
           <li key={s}>
             <button
               type="button"
@@ -30,6 +26,12 @@ export function EmptyState() {
           </li>
         ))}
       </ul>
+      <p className="mt-4 text-[14px] text-ink-2">
+        Prefer to look around?{" "}
+        <Link href="/browse" className="underline hover:text-ink">
+          Browse restaurants
+        </Link>
+      </p>
     </div>
   );
 }
