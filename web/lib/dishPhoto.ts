@@ -11,7 +11,7 @@ export function dishSlug(name: string): string {
     .join("-");
 }
 
-/** The 46 foods we aim to have a photo for. */
+/** The 46 foods in the dataset. All of them have a photo. */
 export const PHOTO_FOODS: readonly string[] = [
   "Aloo Paratha",
   "Bhel Puri",
@@ -70,6 +70,7 @@ export const PHOTO_SLUGS: ReadonlySet<string> = new Set<string>([
   "aloo-paratha",
   "bhel-puri",
   "butter-chicken",
+  "chettinad-chicken",
   "chicken-kathi-roll",
   "chilli-paneer",
   "chocolate-brownie",
@@ -81,10 +82,12 @@ export const PHOTO_SLUGS: ReadonlySet<string> = new Set<string>([
   "egg-fried-rice",
   "fish-fry",
   "fruit-custard",
+  "grilled-chicken-bowl",
   "gulab-jamun",
   "hyderabadi-chicken-biryani",
   "idli-sambar",
   "jeera-rice",
+  "kadai-paneer",
   "kung-pao-chicken",
   "lemon-rice",
   "masala-dosa",
@@ -94,6 +97,7 @@ export const PHOTO_SLUGS: ReadonlySet<string> = new Set<string>([
   "mysore-masala-dosa",
   "paneer-biryani",
   "paneer-butter-masala",
+  "paneer-tikka-salad",
   "pani-puri",
   "pav-bhaji",
   "peanut-chikki",
@@ -101,6 +105,8 @@ export const PHOTO_SLUGS: ReadonlySet<string> = new Set<string>([
   "quinoa-salad",
   "rasmalai",
   "rava-upma",
+  "rogan-josh",
+  "schezwan-fried-rice",
   "sprouts-chaat",
   "vada-pav",
   "veg-dum-biryani",

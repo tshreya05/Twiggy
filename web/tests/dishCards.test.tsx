@@ -1,8 +1,10 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MenuDish } from "@/lib/api/types";
-import { PHOTO_SLUGS, dishPhoto, dishSlug, splitDishName } from "@/lib/dishPhoto";
+import { parseCredits } from "@/lib/credits";
+import { PHOTO_FOODS, PHOTO_SLUGS, dishPhoto, dishSlug, splitDishName } from "@/lib/dishPhoto";
 
 const editCart = vi.fn(async () => {});
 vi.mock("@/lib/state/GenieProvider", () => ({
@@ -45,6 +47,14 @@ describe("dishSlug", () => {
   it("returns null for foods without a photo and a /dishes path for those with one", () => {
     expect(dishPhoto("Zzz Unknown Dish (Large)")).toBeNull();
     for (const slug of PHOTO_SLUGS) expect(dishPhoto(slug.replace(/-/g, " "))).toBe(`/dishes/${slug}.webp`);
+  });
+
+  it("has a file and a credit for every photo, and a photo for every food", () => {
+    const files = readdirSync("public/dishes").filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5));
+    expect([...PHOTO_SLUGS].sort()).toEqual(files.sort());
+    expect(PHOTO_FOODS.map(dishSlug).sort()).toEqual(files);
+    const credits = parseCredits(readFileSync("public/dishes/CREDITS.md", "utf8"));
+    expect(credits.map((c) => dishSlug(c.dish)).sort()).toEqual(files);
   });
 
   it("splits a trailing size from the name", () => {
