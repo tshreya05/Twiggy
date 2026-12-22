@@ -1,5 +1,7 @@
-﻿import { notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { DishPhoto } from "@/components/blocks/DishCards";
+import { PHOTO_FOODS, dishSlug } from "@/lib/dishPhoto";
 import { DietMark } from "@/components/food/DietMark";
 import { Price } from "@/components/food/Price";
 import { SpiceMarks } from "@/components/food/SpiceMarks";
@@ -102,6 +104,19 @@ export default function StyleguidePage() {
         </div>
       </Section>
 
+      <Section title="Dish photos">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {PHOTO_FOODS.map((food) => (
+            <li key={food} className="overflow-hidden rounded-md border border-rule bg-paper">
+              <DishPhoto name={food} />
+              <p className="p-2 text-[13px] leading-snug text-ink">
+                {food}
+                <span className="block font-mono text-[11px] text-ink-2">{dishSlug(food)}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </Section>
       <Section title="Skeleton">
         <Skeleton lines={4} />
       </Section>

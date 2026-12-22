@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, it } from "vitest";
 import { parseAmount } from "@/lib/api/mock/amount";
 
-const word = fc.stringMatching(/^[a-z]{1,8}$/);
+// Filler words. "rs" is itself an amount prefix, so it would add a second prefixed number.
+const word = fc.stringMatching(/^[a-z]{1,8}$/).filter((w) => w !== "rs");
 describe("amount properties", () => {
   // Feature: genie-web-ui, Property 29: Amount parsing prefers the prefixed number
   // **Validates: Requirements 19.10**
@@ -23,6 +24,11 @@ describe("amount properties", () => {
         },
       ),
       { numRuns: 200 },
+    );
+    // The seed that found the "rs" collision.
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 100_000_000 }), word, (n, w) => parseAmount(`${w} 12 pay Rs ${n} ${w}`) === n),
+      { seed: -333132254, numRuns: 200 },
     );
   });
 

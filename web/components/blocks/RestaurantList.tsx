@@ -1,10 +1,10 @@
 "use client";
 
-import { DishRows } from "@/components/blocks/DishRows";
+import { DishCards } from "@/components/blocks/DishCards";
 import { TextButton } from "@/components/ui/TextButton";
 import { useGenie } from "@/lib/state/GenieProvider";
 import { formatINR } from "@/lib/format";
-import type { RestaurantSummary } from "@/lib/api/types";
+import type { MenuDish, RestaurantSummary } from "@/lib/api/types";
 import type { RestaurantEntry } from "@/lib/chat/group";
 
 function RestaurantLine({ r }: { r: RestaurantSummary }) {
@@ -48,11 +48,8 @@ export function RestaurantList({
           >
             <RestaurantLine r={r} />
             {dishes && dishes.length > 0 && (
-              <div
-                className="mt-3 border-l-2 border-rule pl-4"
-                aria-label={`${r.name} menu`}
-              >
-                <DishRows dishes={dishes} />
+              <div className="mt-3 min-w-0 border-l-2 border-rule pl-4">
+                <DishCards dishes={dishes} label={`${r.name} menu`} />
               </div>
             )}
           </li>
@@ -79,12 +76,12 @@ export function RestaurantMenu({
   dishes,
 }: {
   name: string;
-  dishes: Parameters<typeof DishRows>[0]["dishes"];
+  dishes: MenuDish[];
 }) {
   return (
-    <section aria-label={`${name} menu`}>
+    <div className="min-w-0">
       <p className="mb-2 font-medium text-ink">{name}</p>
-      <DishRows dishes={dishes} />
-    </section>
+      <DishCards dishes={dishes} label={`${name} menu`} />
+    </div>
   );
 }
