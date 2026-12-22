@@ -279,7 +279,7 @@ async function* track(ctx: Ctx): Gen {
 
 const PREVIEW_TTL_MS = 5 * 60 * 1000;
 
-function placeOrder(): { order: OrderView } | null {
+export function placeOrder(): { order: OrderView } | null {
   const state = loadState();
   const cart = buildCartView(state);
   if (!cart.restaurant_id || cart.items.length === 0) return null;
@@ -301,6 +301,27 @@ function placeOrder(): { order: OrderView } | null {
   return { order: deriveOrder(stored, Date.now()) };
 }
 
+/** Previews the current cart and remembers it, or returns null when the cart is empty. */
+export function makePreview(): PreviewOrder | null {
+  const state = loadState();
+  const cart = buildCartView(state);
+  if (cart.items.length === 0) return null;
+  const total = cart.total_inr;
+  const next: PreviewOrder = {
+    confirmation_id: `conf_${Date.now().toString(36)}`,
+    expires_at: new Date(Date.now() + PREVIEW_TTL_MS).toISOString(),
+    cart,
+    total_inr: total,
+    delivery_address: state.profile.address,
+    eta_min: cart.eta_min ?? 30,
+    requires_extra_confirmation: total > HIGH_VALUE_INR,
+    message: `Order from ${cart.restaurant_name ?? "the restaurant"} for ${formatINR(total)}.`,
+  };
+  state.preview = next;
+  saveState(state);
+  return next;
+}
+
 async function* place(ctx: Ctx): Gen {
   yield* say(ctx, "Placing your order.");
   const placed = placeOrder();
@@ -314,22 +335,8 @@ async function* confirm(ctx: Ctx, message: string): Gen {
   const state = loadState();
   const preview = state.preview;
   if (!preview) {
-    const cart = buildCartView(state);
-    if (cart.items.length === 0) return yield* fallback(ctx, "Your cart is empty.");
-    const total = cart.total_inr;
-    const high = total > HIGH_VALUE_INR;
-    const next: PreviewOrder = {
-      confirmation_id: `conf_${Date.now().toString(36)}`,
-      expires_at: new Date(Date.now() + PREVIEW_TTL_MS).toISOString(),
-      cart,
-      total_inr: total,
-      delivery_address: state.profile.address,
-      eta_min: cart.eta_min ?? 30,
-      requires_extra_confirmation: high,
-      message: `Order from ${cart.restaurant_name ?? "the restaurant"} for ${formatINR(total)}.`,
-    };
-    state.preview = next;
-    saveState(state);
+    const next = makePreview();
+    if (!next) return yield* fallback(ctx, "Your cart is empty.");
     yield* say(ctx, "Here is your preview.");
     yield { event: "preview_ready", data: next };
     return;

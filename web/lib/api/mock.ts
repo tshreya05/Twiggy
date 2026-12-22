@@ -1,11 +1,11 @@
 import { chatEvents } from "../chat/events";
-import type { ApiClient, CartItemRequest, ChatEvent } from "./client";
+import type { ApiClient, CartItemRequest, ChatEvent, PlaceOrderRequest } from "./client";
 import { parseSSE } from "../sse/parse";
-import { abortableSleep, runChat, type ChatTiming } from "./mock/chatScript";
+import { abortableSleep, makePreview, placeOrder, runChat, type ChatTiming } from "./mock/chatScript";
 import { toByteStream } from "./mock/encode";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, Profile } from "./types";
+import type { CartView, OrderView, PreviewOrder, Profile } from "./types";
 import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant } from "./mock/rules";
 import { DEMO_PROFILE, type MockState } from "./mock/seed";
 import { clearMockSession, delay, loadState, saveState } from "./mock/store";
@@ -127,6 +127,30 @@ export class MockApi implements ApiClient {
     state.preview = null;
     saveState(state);
     return { message, cart: buildCartView(state) };
+  }
+
+  async previewOrder(): Promise<PreviewOrder> {
+    requireToken();
+    await delay();
+    const view = buildCartView(loadState());
+    const blocking = view.violations.find((v) => v.kind !== "budget" && v.kind !== "high_value");
+    if (blocking) fail(422, "CART_INVALID", blocking.message);
+    return makePreview() ?? fail(422, "EMPTY_CART", "The cart is empty. Add a dish first.");
+  }
+
+  async placeOrder(body: PlaceOrderRequest): Promise<{ message: string; order: OrderView }> {
+    requireToken();
+    await delay();
+    const preview = loadState().preview; // cleared by every cart change
+    if (!preview || preview.confirmation_id !== body.confirmation_id) {
+      fail(409, "CART_CHANGED", "The cart changed after the preview.");
+    }
+    if (Date.now() >= Date.parse(preview.expires_at)) fail(410, "CONFIRMATION_EXPIRED", "That confirmation expired.");
+    if (preview.requires_extra_confirmation && body.confirmed_total_inr !== preview.total_inr) {
+      fail(422, "AMOUNT_NOT_CONFIRMED", "The amount must be confirmed first.");
+    }
+    const placed = placeOrder() ?? fail(422, "EMPTY_CART", "The cart is empty. Add a dish first.");
+    return { message: `Order placed with ${placed.order.restaurant_name}.`, order: placed.order };
   }
 
   async listOrders(): Promise<OrderView[]> {

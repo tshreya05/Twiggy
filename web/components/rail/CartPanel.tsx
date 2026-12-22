@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useGenie } from "@/lib/state/GenieProvider";
 import { BudgetMeter } from "./BudgetMeter";
 import { CartLineRow } from "./CartLineRow";
+import { Checkout } from "./Checkout";
 import { Violations } from "./Violations";
 
 export function CartPanel() {
@@ -37,7 +38,7 @@ export function CartPanel() {
       ) : empty ? (
         <p className="text-[14px] text-ink-2">Your cart is empty. Ask Genie for something to eat.</p>
       ) : (
-        <>
+        <Checkout>
           <div>
             <p className="font-display text-[20px] leading-tight text-ink">{view.restaurant_name}</p>
             {view.eta_min !== null && (
@@ -61,7 +62,7 @@ export function CartPanel() {
           </div>
           <BudgetMeter total={view.total_inr} budget={view.budget_inr} />
           <Violations violations={view.violations} />
-        </>
+        </Checkout>
       )}
 
       {notice && <Notice>{notice}</Notice>}

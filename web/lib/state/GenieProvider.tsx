@@ -16,7 +16,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { getApi } from "@/lib/api";
 import { tokenStore } from "@/lib/api/token";
 import { ApiError, MESSAGES } from "@/lib/api/errors";
-import type { Profile } from "@/lib/api/types";
+import type { PreviewOrder, Profile } from "@/lib/api/types";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat/reducer";
 import { pickLatestActive } from "@/lib/timeline";
 import { liveOrders } from "./liveOrders";
@@ -33,6 +33,10 @@ export interface GenieContextValue {
   send(text: string): void;
   stop(): void;
   editCart(dish_id: string, quantity: number, mode: "increment" | "set"): Promise<void>;
+  /** Previews the cart. Throws ApiError. */
+  previewOrder(): Promise<PreviewOrder>;
+  /** Places a previewed order and shows its receipt. Throws ApiError. */
+  placeOrder(confirmationId: string, confirmedTotal: number | null): Promise<void>;
   cart: CartState;
   latestOrderId: string | null;
   profile: Profile | null;
@@ -94,11 +98,10 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    let live = true;
+  const loadCartAndOrder = useCallback((isLive: () => boolean) => {
     const api = getApi();
-    void Promise.allSettled([api.getCart(), api.listOrders()]).then(([c, o]) => {
-      if (!live) return;
+    return Promise.allSettled([api.getCart(), api.listOrders()]).then(([c, o]) => {
+      if (!isLive()) return;
       if (c.status === "fulfilled") {
         const view = c.value;
         setCart((prev) => ({ ...prev, view, loading: false }));
@@ -107,10 +110,15 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       }
       if (o.status === "fulfilled") setLatestOrderId(pickLatestActive(o.value)?.order_id ?? null);
     });
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void loadCartAndOrder(() => live);
     return () => {
       live = false;
     };
-  }, []);
+  }, [loadCartAndOrder]);
 
   // Clear the "changed" highlight shortly after it is set.
   useEffect(() => {
@@ -183,6 +191,38 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const previewOrder = useCallback(async () => {
+    const preview = await getApi().previewOrder();
+    setCart((prev) => ({ ...applyCartView(prev, preview.cart), notice: null })); // another tab may have changed it
+    return preview;
+  }, []);
+
+  const placeOrder = useCallback(
+    async (confirmationId: string, confirmedTotal: number | null) => {
+      try {
+        const { order } = await getApi().placeOrder({
+          confirmation_id: confirmationId,
+          confirmed_total_inr: confirmedTotal,
+        });
+        liveOrders.seed(order);
+        setLatestOrderId(order.order_id);
+        setCart((prev) => ({
+          ...prev,
+          notice: null,
+          changed: [],
+          view: prev.view && {
+            ...prev.view, restaurant_id: null, restaurant_name: null, items: [], total_inr: 0, eta_min: null, violations: [],
+          },
+        }));
+      } catch (err) {
+        // Refused: show the cart and orders as they really are (a retry may find the first try went through).
+        if (err instanceof ApiError && err.kind === "http") await loadCartAndOrder(() => true);
+        throw err;
+      }
+    },
+    [loadCartAndOrder],
+  );
+
   const signOut = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
@@ -205,6 +245,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       send,
       stop,
       editCart,
+      previewOrder,
+      placeOrder,
       cart,
       latestOrderId,
       profile,
@@ -214,7 +256,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       focusComposer,
       signOut,
     }),
-    [chat, send, stop, editCart, cart, latestOrderId, profile, draft, focusComposer, signOut],
+    [chat, send, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, profile, draft, focusComposer, signOut],
   );
   return (
     <GenieContext.Provider value={value}>

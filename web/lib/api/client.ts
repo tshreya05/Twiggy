@@ -15,6 +15,8 @@ export type ChatEvent =
 
 export interface CartItemRequest { dish_id: string; quantity: number; mode: "increment" | "set" }
 
+export interface PlaceOrderRequest { confirmation_id: string; confirmed_total_inr: number | null }
+
 export interface ApiClient {
   /** Drops client-side session data after the token is cleared. Mock mode forgets the signed-in user. */
   signOut(): void;
@@ -24,6 +26,10 @@ export interface ApiClient {
   updateMe(profile: Profile): Promise<Profile>;
   getCart(): Promise<CartView>;
   updateCartItem(body: CartItemRequest): Promise<{ message: string; cart: CartView }>;
+  /** Checks the cart and returns what would be ordered. Places nothing. */
+  previewOrder(): Promise<PreviewOrder>;
+  /** `confirmed_total_inr` is the amount the user ticked; the server compares it with the preview. */
+  placeOrder(body: PlaceOrderRequest): Promise<{ message: string; order: OrderView }>;
   listOrders(): Promise<OrderView[]>;
   getOrder(id: string): Promise<OrderView>;
   cancelOrder(id: string): Promise<{ message: string; order: OrderView }>;

@@ -51,6 +51,8 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 | `GET /api/cart` | The cart (same as `view_cart`) |
 | `POST /api/cart/items {dish_id, quantity, mode, clear_cart_first?}` | Same as `add_to_cart` |
 | `GET /api/orders`, `GET /api/orders/{id}` | The user's orders (newest first) / one order |
+| `POST /api/orders/preview` | Same as `preview_order` (the cart panel's checkout) |
+| `POST /api/orders {confirmation_id, confirmed_total_inr?}` | Same as `place_order`; above ₹2,000 or over budget, `confirmed_total_inr` must be the exact total |
 | `POST /api/orders/{id}/cancel` | Same as `cancel_order` |
 | `GET /api/orders/{id}/events` | Server-Sent Events: one `OrderView` now, then one per status change |
 | `POST /api/chat {conversation_id?, message}` | Talk to Genie. Server-Sent Events: `conversation`, `text_delta`, `tool_start`, `tool_end`, `restaurants`, `dishes`, `cart`, `preview_ready`, `order`, `error`, `done` |

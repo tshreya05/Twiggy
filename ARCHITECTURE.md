@@ -144,6 +144,11 @@ can skip it.
 4. The order snapshots the items, total and ETA, copies the delivery address from the user's profile
    (never from a tool argument), and empties the cart.
 
+Every route to an order goes through these two functions: the MCP tools, Genie, and the cart panel's
+**Review order** button (`POST /api/orders/preview`, then `POST /api/orders`). The button needs no model, so
+checkout still works when the LLM is down or out of quota. When the amount must be confirmed, the web app sends
+the total the user ticked and the server compares it with the stored one; it never trusts a bare "confirmed" flag.
+
 ## Genie (the chat agent)
 
 `POST /api/chat` takes one user message and streams the turn back as Server-Sent Events.

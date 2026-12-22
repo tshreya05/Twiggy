@@ -1,9 +1,9 @@
 import { chatEvents } from "../chat/events";
-import type { ApiClient, CartItemRequest, ChatEvent } from "./client";
+import type { ApiClient, CartItemRequest, ChatEvent, PlaceOrderRequest } from "./client";
 import { parseSSE } from "../sse/parse";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, Profile } from "./types";
+import type { CartView, OrderView, PreviewOrder, Profile } from "./types";
 
 function baseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
@@ -93,6 +93,12 @@ export class HttpApi implements ApiClient {
   }
   updateCartItem(body: CartItemRequest) {
     return request<{ message: string; cart: CartView }>("POST", "/api/cart/items", body);
+  }
+  previewOrder() {
+    return request<PreviewOrder>("POST", "/api/orders/preview");
+  }
+  placeOrder(body: PlaceOrderRequest) {
+    return request<{ message: string; order: OrderView }>("POST", "/api/orders", body);
   }
   listOrders() {
     return request<OrderView[]>("GET", "/api/orders");

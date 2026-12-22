@@ -138,23 +138,24 @@ export function OrderReceipt({ order, address }: OrderReceiptProps) {
           </table>
         </div>
 
-        <div className="relative mt-3 border-t border-dashed border-rule pt-3">
-          <div className="flex items-baseline justify-between">
+        <div className="@container mt-3 border-t border-dashed border-rule pt-3">
+          <div className="flex items-center justify-between gap-2">
             <span className="font-display text-[22px] leading-tight text-ink">Total</span>
             <Price
               value={total}
-              className={`font-display text-[22px] leading-tight ${cancelled ? "text-ink-2 line-through" : "text-ink"}`}
+              className={`order-last font-display text-[22px] leading-tight ${cancelled ? "text-ink-2 line-through" : "text-ink"}`}
             />
+            {/* Decoration in its own space, so it never covers a price; shown before the total. The status pill says the same thing. */}
+            <span
+              aria-hidden="true"
+              data-stamp={stamp}
+              className={`pointer-events-none hidden shrink-0 -rotate-6 whitespace-nowrap @min-[17rem]:block select-none rounded-sm border-2 border-chili px-2 py-0.5 font-mono text-[13px] font-medium uppercase tracking-widest text-chili opacity-85 ${stampClass}`}
+              style={animate ? ({ "--d": `${stampDelay}ms` } as React.CSSProperties) : undefined}
+            >
+              {stamp}
+            </span>
           </div>
-          <p className="mt-1 text-[12px] text-ink-2">No delivery fee or taxes in this demo.</p>
-          <span
-            aria-hidden="true"
-            data-stamp={stamp}
-            className={`pointer-events-none absolute -top-12 right-1 -rotate-6 select-none rounded-sm border-2 border-chili px-2 py-0.5 font-mono text-[13px] font-medium uppercase tracking-widest text-chili opacity-85 ${stampClass}`}
-            style={animate ? ({ "--d": `${stampDelay}ms` } as React.CSSProperties) : undefined}
-          >
-            {stamp}
-          </span>
+          <p className="mt-2 text-[12px] text-ink-2">No delivery fee or taxes in this demo.</p>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-4 text-[13px] leading-snug">

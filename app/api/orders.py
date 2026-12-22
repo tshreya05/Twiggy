@@ -1,7 +1,7 @@
-"""Orders for the web app: list, detail, cancel, and a live status stream (Server-Sent Events).
+"""Orders for the web app: preview, place, list, detail, cancel, and a live status stream (Server-Sent Events).
 
-Preview and place go through the agent (MCP tools and, from Day 5, /api/chat), so the confirmation
-gate always sits between a cart and an order.
+The cart panel's checkout uses the same preview_order / place_order as the MCP tools and Genie, so the
+confirmation gate always sits between a cart and an order.
 """
 
 import json
@@ -10,12 +10,14 @@ import time
 import anyio
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
-from app.db.models import User
+from app.db.models import Confirmation, User
 from app.db.session import get_db, session_scope
-from app.schemas.tools import CancelOrderOutput, OrderView
+from app.schemas.tools import CancelOrderOutput, OrderView, PlaceOrderOutput, PreviewOrderOutput
 from app.services import orders as order_service
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -23,6 +25,26 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 POLL_SECONDS = 1.0
 KEEPALIVE_SECONDS = 15.0
 MAX_STREAM_SECONDS = 4 * 60  # under Vercel's 5-minute limit; the web app reconnects if an order takes longer
+
+
+class PlaceOrderRequest(BaseModel):
+    confirmation_id: str
+    confirmed_total_inr: int | None = Field(
+        None, description="The amount the user ticked. Needed above ₹2,000 or over budget; must be the exact total.")
+
+
+@router.post("/preview", response_model=PreviewOrderOutput)
+def preview(user: User = Depends(current_user), db: Session = Depends(get_db)) -> PreviewOrderOutput:
+    return order_service.preview_order(db, user)
+
+
+@router.post("", response_model=PlaceOrderOutput)
+def place(body: PlaceOrderRequest, user: User = Depends(current_user),
+          db: Session = Depends(get_db)) -> PlaceOrderOutput:
+    total = db.scalar(select(Confirmation.total_inr).where(Confirmation.id == body.confirmation_id,
+                                                           Confirmation.user_id == user.id))
+    amount_confirmed = total is not None and body.confirmed_total_inr == total
+    return order_service.place_order(db, user, body.confirmation_id, amount_confirmed)
 
 
 @router.get("", response_model=list[OrderView])
