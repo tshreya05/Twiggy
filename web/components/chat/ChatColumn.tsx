@@ -4,25 +4,37 @@ import { useEffect, useRef } from "react";
 import { PAGE_WIDTH } from "@/components/layout/Page";
 import { Composer } from "@/components/chat/Composer";
 import { EmptyState } from "@/components/chat/EmptyState";
+import { ListenButton } from "@/components/chat/ListenButton";
 import { GenieTurn } from "@/components/chat/GenieTurn";
 import { UserMessage } from "@/components/chat/UserMessage";
-import { isNearBottom } from "@/lib/scroll";
+import { followTo } from "@/lib/scroll";
 import { useGenie } from "@/lib/state/GenieProvider";
 
 export function ChatColumn() {
   const { chat } = useGenie();
   const scroller = useRef<HTMLDivElement>(null);
-  const nearBottom = useRef(true);
+  const lastUser = useRef<HTMLDivElement>(null);
+  const placedAt = useRef(0); // where this component last scrolled to
+  const following = useRef(true);
+  const lastUserId = chat.messages.findLast((m) => m.role === "user")?.id;
 
   function onScroll() {
     const el = scroller.current;
-    if (el) nearBottom.current = isNearBottom(el.scrollTop, el.clientHeight, el.scrollHeight);
+    if (el && Math.abs(el.scrollTop - placedAt.current) > 2) following.current = false; // the user scrolled
   }
 
-  // Runs after every chat update; follows the content only if the user was near the bottom.
+  useEffect(() => {
+    following.current = true; // a new message: show it and its reply
+  }, [lastUserId]);
+
+  // Runs after every chat update, until the user scrolls somewhere themself.
   useEffect(() => {
     const el = scroller.current;
-    if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
+    const msg = lastUser.current;
+    if (!el || !msg || !following.current) return;
+    const top = msg.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    el.scrollTop = followTo(top, el.clientHeight, el.scrollHeight);
+    placedAt.current = el.scrollTop;
   }, [chat.messages]);
 
   return (
@@ -39,7 +51,17 @@ export function ChatColumn() {
             <EmptyState />
           ) : (
             chat.messages.map((m) =>
-              m.role === "user" ? <UserMessage key={m.id} text={m.text} /> : <GenieTurn key={m.id} message={m} />,
+              m.role === "user" ? (
+                <div key={m.id} ref={m.id === lastUserId ? lastUser : undefined}>
+                  <UserMessage text={m.text} />
+                </div>
+              ) : (
+                <GenieTurn
+                  key={m.id}
+                  message={m}
+                  action={m.status === "done" && m.id === chat.messages.at(-1)?.id ? <ListenButton /> : undefined}
+                />
+              ),
             )
           )}
         </div>

@@ -14,7 +14,8 @@ const MAX_HEIGHT = 200;
 const MAX_MESSAGE = 2000; // the server's limit
 
 export function Composer() {
-  const { draft, setDraft, send, stop, chat } = useGenie();
+  const { draft, setDraft, send, stop, chat, speech } = useGenie();
+  const dictated = useRef(false); // the box holds spoken words, so the reply is spoken too
   const ref = useRef<HTMLTextAreaElement>(null);
   const streaming = chat.streaming;
   const latestDraft = useRef(draft);
@@ -22,6 +23,7 @@ export function Composer() {
 
   // Spoken words go into the box, after anything already typed. The user reads them and presses Send.
   const voice = useVoice((text) => {
+    dictated.current = true;
     const typed = latestDraft.current.trimEnd();
     setDraft((typed ? `${typed} ${text}` : text).slice(0, MAX_MESSAGE));
     ref.current?.focus();
@@ -40,7 +42,8 @@ export function Composer() {
     if (streaming || !canSend(draft)) return;
     if (listening) voice.cancel();
     voice.clearProblem();
-    send(draft);
+    send(draft, dictated.current);
+    dictated.current = false;
     setDraft("");
   }
 
@@ -65,7 +68,10 @@ export function Composer() {
           ref={ref}
           rows={1}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            if (!e.target.value.trim()) dictated.current = false; // cleared: whatever follows is typed
+            setDraft(e.target.value);
+          }}
           onKeyDown={onKeyDown}
           placeholder="Tell Genie what you're craving"
           aria-label="Message Genie"
@@ -86,7 +92,10 @@ export function Composer() {
             type="button"
             disabled={busy}
             aria-label={listening ? "Finish recording" : "Speak your message"}
-            onClick={() => void (listening ? voice.finish() : voice.start())}
+            onClick={() => {
+              speech.stop(); // or the microphone would hear Genie
+              void (listening ? voice.finish() : voice.start());
+            }}
             className={`inline-flex h-10 min-w-10 items-center justify-center rounded-sm border ${
               listening ? "border-chili text-chili" : "border-rule text-ink hover:border-ink disabled:text-ink-3"
             }`}

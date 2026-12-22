@@ -88,7 +88,7 @@ def test_order_flow_streams_events_and_needs_a_yes_next_turn(client, chat, make_
         [call("preview_order", max_total_inr=300)],
         [text("Jeera Rice from Spice Express 89, ₹272, about 26 min. Shall I place it?")],
     )
-    events, conv = chat(t, "something spicy under 300, veg, no peanuts", llm)
+    events, conv = chat(t, "order something spicy under 300, veg, no peanuts", llm)
     n = names(events)
     assert n[0] == "conversation" and n[-1] == "done"
     for kind in ("text_delta", "tool_start", "tool_end", "restaurants", "dishes", "cart", "preview_ready"):
@@ -322,7 +322,8 @@ def test_search_defaults_to_a_few_cards_and_empty_lists_send_no_cards(client, ch
     cards = [d for e, d in events if e == "restaurants"]
     assert len(cards) == 1 and len(cards[0]["restaurants"]) == 8 and cards[0]["total"] == 11
     assert next(d for e, d in events if e == "tool_start")["args"]["limit"] == 8
-    assert "dishes" not in names(events)
+    menus = {d["restaurant_id"] for e, d in events if e == "dishes"}
+    assert menus and menus <= {r["restaurant_id"] for r in cards[0]["restaurants"]}  # none from the empty menu
 
 
 def test_out_of_rounds_ends_with_a_real_answer(client, chat, make_token):

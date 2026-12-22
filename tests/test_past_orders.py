@@ -109,7 +109,7 @@ def test_the_usual_fills_the_cart_and_still_waits_for_a_yes(client, chat, make_t
         [call("place_order", confirmation_id="x")],
         [text("Your usual Jeera Rice from Spice Express 89 is ₹272. Shall I place it?")],
     )
-    events, _ = chat(t, "get me the usual", llm)
+    events, _ = chat(t, "order the usual", llm)
     assert '"orders_counted": 1' in all_text_sent(llm)
     assert "preview_ready" in names(events) and "order" not in names(events)
     assert [d["ok"] for d in tool_ends(events)] == [True, True, True, False]

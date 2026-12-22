@@ -9,11 +9,12 @@ const voiceEnabled = vi.fn();
 const transcribe = vi.fn();
 vi.mock("@/lib/api", () => ({ getApi: () => ({ voiceEnabled, transcribe }) }));
 const send = vi.fn();
+const stopSpeech = vi.fn();
 vi.mock("@/lib/state/GenieProvider", () => ({
   COMPOSER_ID: "genie-composer",
   useGenie: () => {
     const [draft, setDraft] = useState("");
-    return { draft, setDraft, send, stop: vi.fn(), chat: { streaming: false } };
+    return { draft, setDraft, send, stop: vi.fn(), chat: { streaming: false }, speech: { stop: stopSpeech } };
   },
 }));
 
@@ -80,7 +81,8 @@ describe("voice input", () => {
     expect(send).not.toHaveBeenCalled();
     expect(stopTrack).toHaveBeenCalled(); // the microphone is released
     await click("Send");
-    expect(send).toHaveBeenCalledWith("masala dosa under 300");
+    expect(send).toHaveBeenCalledWith("masala dosa under 300", true); // dictated, so the reply is spoken
+    expect(stopSpeech).toHaveBeenCalled(); // Genie goes quiet before the microphone opens
   });
 
   it("stops by itself at the time limit", async () => {

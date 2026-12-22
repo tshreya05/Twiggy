@@ -21,6 +21,7 @@ function mergeDishes(current: MenuDish[] | null, next: MenuDish[]): MenuDish[] {
  * - any other menu becomes its own block, headed by the restaurant's name;
  * - a restaurant listed again by a later search is not repeated;
  * - text, previews and orders keep their place.
+ * `replyFirst` then lifts what Genie says above the lists.
  */
 export function groupParts(parts: Part[]): Block[] {
   const blocks: Block[] = [];
@@ -64,4 +65,27 @@ export function groupParts(parts: Part[]): Block[] {
     }
   }
   return blocks;
+}
+
+/**
+ * What Genie says, then the order to confirm, then the food: a long list must not push the answer off screen.
+ * In a list, restaurants come in the order the reply names them, then the rest, so the dish it recommends is the first one seen.
+ */
+export function replyFirst(blocks: Block[]): Block[] {
+  const texts = blocks.filter((b) => b.kind === "text");
+  const said = texts.map((b) => b.text.toLowerCase()).join("\n");
+  const place = (e: RestaurantEntry) => {
+    const at = said.indexOf(e.restaurant.name.toLowerCase());
+    return at < 0 ? said.length : at;
+  };
+  const isFood = (b: Block) => b.kind === "restaurants" || b.kind === "menu";
+  return [
+    ...texts,
+    ...blocks.filter((b) => b.kind !== "text" && !isFood(b)),
+    ...blocks.filter(isFood).map((b) =>
+      b.kind === "restaurants"
+        ? { ...b, entries: [...b.entries].sort((x, y) => place(x) - place(y)) }
+        : b,
+    ),
+  ];
 }

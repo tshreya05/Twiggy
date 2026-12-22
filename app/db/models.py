@@ -172,6 +172,16 @@ class VoiceClip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class SpokenReply(Base):
+    """One reply read aloud by text-to-speech. Like VoiceClip, only the count is kept."""
+
+    __tablename__ = "spoken_replies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Conversation(Base):
     """A Genie chat. `contents` is the model-facing history (Gemini format); `state` holds what the code
     needs to enforce confirmation: the turn counter and the preview the user was last shown."""

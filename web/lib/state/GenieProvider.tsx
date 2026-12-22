@@ -19,6 +19,7 @@ import { ApiError, MESSAGES } from "@/lib/api/errors";
 import type { PreviewOrder, Profile } from "@/lib/api/types";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat/reducer";
 import { pickLatestActive } from "@/lib/timeline";
+import { useSpeech, type Speech } from "@/lib/useSpeech";
 import { liveOrders } from "./liveOrders";
 import { applyCartEdit, applyCartView, initialCartState, type CartState } from "./cartState";
 
@@ -30,7 +31,9 @@ const CHANGED_MS = 900;
 
 export interface GenieContextValue {
   chat: ChatState;
-  send(text: string): void;
+  /** `spoken`: the message was dictated, so the reply is read aloud too. */
+  send(text: string, spoken?: boolean): void;
+  speech: Speech;
   stop(): void;
   /** Resolves to the server's error code when refused, otherwise null. The message goes to `cart.notice`. */
   editCart(dish_id: string, quantity: number, mode: "increment" | "set", clearFirst?: boolean): Promise<string | null>;
@@ -81,6 +84,9 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [latestOrderId, setLatestOrderId] = useState<string | null>(null);
 
   const [hasOrdered, setHasOrdered] = useState<boolean | null>(null);
+
+  const speech = useSpeech();
+  const { speak, stop: stopSpeech, prime } = speech;
 
   const router = useRouter();
   const controllerRef = useRef<AbortController | null>(null);
@@ -139,10 +145,12 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     document.getElementById(COMPOSER_ID)?.focus();
   }, []);
 
-  const send = useCallback((text: string) => {
+  const send = useCallback((text: string, spoken = false) => {
     const message = text.trim();
     if (!message || streamingRef.current) return;
     streamingRef.current = true;
+    stopSpeech();
+    if (spoken) prime();
     const controller = new AbortController();
     controllerRef.current = controller;
     dispatch({ type: "USER_SENT", id: nextId("u"), genieId: nextId("g"), text: message });
@@ -150,6 +158,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let reason: "done" | "stopped" | "error" = "done";
       let error: string | undefined;
+      let failed = false; // Genie reported an error: there is no new reply to read
       try {
         const stream = getApi().chat(
           { conversation_id: conversationRef.current, message },
@@ -160,6 +169,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "STREAM_EVENT", event });
           if (event.event === "conversation") {
             conversationRef.current = event.data.conversation_id;
+          } else if (event.event === "error") {
+            failed = true;
           } else if (event.event === "cart") {
             setCart((prev) => applyCartView(prev, event.data));
           } else if (event.event === "order") {
@@ -181,8 +192,9 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         if (controllerRef.current === controller) controllerRef.current = null;
         dispatch({ type: "TURN_FINISHED", reason, error });
       }
+      if (spoken && reason === "done" && !failed && conversationRef.current) void speak(conversationRef.current);
     })();
-  }, []);
+  }, [speak, stopSpeech, prime]);
 
   const stop = useCallback(() => {
     controllerRef.current?.abort();
@@ -234,6 +246,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(() => {
+    stopSpeech();
     controllerRef.current?.abort();
     controllerRef.current = null;
     streamingRef.current = false;
@@ -248,12 +261,13 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     setLatestOrderId(null);
     setHasOrdered(null);
     router.replace("/login");
-  }, [router]);
+  }, [router, stopSpeech]);
 
   const value = useMemo(
     () => ({
       chat,
       send,
+      speech,
       stop,
       editCart,
       previewOrder,
@@ -268,7 +282,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       focusComposer,
       signOut,
     }),
-    [chat, send, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, hasOrdered, profile, draft, focusComposer, signOut],
+    [chat, send, speech, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, hasOrdered, profile, draft, focusComposer, signOut],
   );
   return (
     <GenieContext.Provider value={value}>

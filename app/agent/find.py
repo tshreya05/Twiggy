@@ -9,11 +9,13 @@ veg, spice, ETA, rating) are never loosened, only the words searched for.
 
 import re
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
-from app.db.models import User
+from app.db.models import Restaurant, User
 from app.schemas.tools import MenuDish, RestaurantSummary
 from app.services import catalog
+from app.services.cart import cart_eta
 
 DISHES_EACH = 3
 RESTAURANTS = 8
@@ -40,11 +42,22 @@ def _already_enforced(user: User, words: list[str]) -> bool:
     return bool(words) and set(words) <= own
 
 
+def dish_etas(db: Session, user: User, restaurant_id: str) -> dict[str, int]:
+    """Delivery time if just this dish is ordered: what the order preview will say. A slow dish takes longer than
+    the restaurant's usual time."""
+    r = db.get(Restaurant, restaurant_id)
+    return {d.id: cart_eta(user, r, [d]) for d in r.dishes} if r else {}
+
+
 def best_dishes(db: Session, user: User, r: RestaurantSummary, args: dict, words: list[str]) -> list[MenuDish]:
     """The best matches on one menu: most of the words, within the user's budget, then best rated.
     Sizes of the same dish count once."""
     menu = catalog.get_menu(db, user, r.restaurant_id, **{k: args[k] for k in DISH_FILTERS if args.get(k) is not None})
-    ranked = sorted(menu.dishes, key=lambda d: (-_hits(words, f"{d.name} {d.cuisine}"),
+    dishes = menu.dishes
+    if args.get("max_eta_min") is not None:
+        etas = dish_etas(db, user, r.restaurant_id)
+        dishes = [d for d in dishes if etas[d.dish_id] <= args["max_eta_min"]]
+    ranked = sorted(dishes, key=lambda d: (-_hits(words, f"{d.name} {d.cuisine}"),
                                                 d.price_inr > user.default_budget_inr, -d.rating, d.price_inr))
     out: dict[str, MenuDish] = {}
     for d in ranked:
@@ -88,7 +101,7 @@ def _nothing_fits(db: Session, user: User, args: dict) -> str:
 
 
 def extras(db: Session, user: User, args: dict, result: dict) -> dict:
-    """{"dishes": {restaurant_id: [MenuDish]}, "closest": [restaurant], "note": str} for a search result."""
+    """{"dishes": {restaurant_id: [MenuDish]}, "etas": {dish_id: minutes}, "closest": [restaurant], "note": str} for a search result."""
     asked = " ".join(str(args[k]) for k in ("query", "cuisine") if args.get(k))
     words = _words(asked)
     rows = [RestaurantSummary(**r) for r in result["restaurants"]]
@@ -104,6 +117,10 @@ def extras(db: Session, user: User, args: dict, result: dict) -> dict:
                 else f"Nothing this user can order matches {what}. ")
         note += ("`closest` lists the nearest open alternatives: they are not what was asked for, so say that. "
                  "Searching again will not find more." if closest else _nothing_fits(db, user, args))
-    return {"dishes": {r.restaurant_id: best_dishes(db, user, r, args, words)
-                       for r in (open_rows or closest)[:RESTAURANTS]},
+    show = open_rows or closest
+    # One query for every menu below; the session hands get_menu these same objects.
+    _menus = db.scalars(select(Restaurant).where(Restaurant.id.in_([r.restaurant_id for r in show]))
+                        .options(selectinload(Restaurant.dishes))).all()
+    dishes = {r.restaurant_id: best_dishes(db, user, r, args, words) for r in show}
+    return {"dishes": dishes, "etas": {i: eta for rid in dishes for i, eta in dish_etas(db, user, rid).items()},
             "closest": closest, "note": note}

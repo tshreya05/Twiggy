@@ -135,6 +135,10 @@ export class HttpApi implements ApiClient {
   async transcribe(clip: Blob) {
     return (await request<{ text: string }>("POST", "/api/voice/transcribe", clip)).text;
   }
+  async speakReply(conversationId: string) {
+    const body = { conversation_id: conversationId };
+    return `data:audio/mpeg;base64,${(await request<{ audio: string }>("POST", "/api/voice/speak", body)).audio}`;
+  }
   chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     return chatStream(body, signal);
   }

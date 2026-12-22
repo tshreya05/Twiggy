@@ -102,3 +102,73 @@ def test_limits(client, user, sarvam, monkeypatch):  # noqa: F811
     monkeypatch.setattr(voice, "EVERYONE_PER_DAY", len(sarvam.calls))
     r = say(client, b)  # the shared daily limit protects the credit
     assert r.status_code == 429 and "today" in r.json()["message"]
+
+
+# ---------------------------------------------------------------- replies read aloud
+
+def conversation(client, token, *contents):
+    from app.db.models import Conversation
+    from app.services.auth import verify_token
+    with session_scope() as db:
+        c = Conversation(user_id=verify_token(token), contents=list(contents), state={"turn": 1})
+        db.add(c)
+        db.flush()
+        return c.id
+
+
+def model(text):
+    return {"role": "model", "parts": [{"text": text}]}
+
+
+def speak(client, token, conv, **extra):
+    return client.post("/api/voice/speak", headers=H(token), json={"conversation_id": conv, **extra})
+
+
+@pytest.fixture
+def spoken(sarvam):
+    from app.db.models import SpokenReply
+    sarvam.reply = {"audios": ["QUJD"]}
+    with session_scope() as db:
+        db.execute(delete(SpokenReply))
+    return sarvam
+
+
+def test_speaks_the_latest_reply_and_nothing_the_browser_sends(client, user, spoken):  # noqa: F811
+    t = user()
+    conv = conversation(client, t, model("Old."), {"role": "user", "parts": [{"text": "hi"}]},
+                        model("**Idli Sambar** is ₹1,228. Shall I add it?"))
+    r = speak(client, t, conv, text="something else entirely")
+    assert r.status_code == 200 and r.json() == {"audio": "QUJD"}
+    sent = json.loads(spoken.calls[0].content)
+    assert sent["text"] == "Idli Sambar is 1228 rupees. Shall I add it?" and sent["language_code"] == "en-IN"
+
+
+def test_another_users_reply_is_not_readable(client, user, spoken):  # noqa: F811
+    conv = conversation(client, user(), model("Private."))
+    assert speak(client, user(), conv).status_code == 404
+    assert client.post("/api/voice/speak", json={"conversation_id": conv}).status_code == 401
+    assert not spoken.calls
+
+
+def test_hindi_and_long_replies():
+    text, lang = voice.for_speech("Idli Sambar ₹228 का है। " * 60)
+    assert lang == "hi-IN" and "228 रुपये" in text and len(text) <= voice.MAX_SPOKEN and text.endswith("।")
+
+
+def test_nothing_to_say_and_failures(client, user, spoken):  # noqa: F811
+    t = user()
+    assert speak(client, t, conversation(client, t)).status_code == 422
+    conv = conversation(client, t, model("Hello."))
+    for status, reply in ((None, {}), (402, {"error": "secret"}), (200, {}), (200, {"audios": []})):
+        spoken.status, spoken.reply = status, reply
+        r = speak(client, t, conv)
+        assert r.status_code == 503 and "secret" not in r.text
+
+
+def test_speech_has_its_own_limit(client, user, spoken, monkeypatch):  # noqa: F811
+    t = user()
+    conv = conversation(client, t, model("Hello."))
+    monkeypatch.setattr(voice, "SPEECH_EVERYONE_PER_DAY", 1)
+    assert speak(client, t, conv).status_code == 200
+    r = speak(client, t, conv)
+    assert r.status_code == 429 and "read" in r.json()["message"] and len(spoken.calls) == 1

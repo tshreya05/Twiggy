@@ -22,9 +22,9 @@ def test_an_order_takes_three_model_calls_and_still_needs_a_yes(client, chat, ma
                   [call("add_to_cart", dish_id="D2208", preview=True, max_total_inr=300),
                    ],
                   [text("Jeera Rice, ₹272. Shall I place it?")])
-    events, conv = chat(t, "something spicy under 300", llm)
+    events, conv = chat(t, "order something spicy under 300", llm)
     n = names(events)
-    assert n.count("preview_ready") == 1 and n.count("dishes") == 1 and "order" not in n
+    assert n.count("preview_ready") == 1 and n.count("dishes") >= 1 and "order" not in n
     assert n.index("dishes") < n.index("preview_ready")
     starts = [d for e, d in events if e == "tool_start"]
     assert [s["name"] for s in starts] == ["search_restaurants", "add_to_cart", "preview_order"]
@@ -44,11 +44,11 @@ def test_place_in_the_same_step_as_an_add_with_preview_is_refused(client, chat, 
 def test_no_preview_when_an_add_is_refused_or_the_limit_is_passed(client, chat, make_token):
     t = make_token(diet="veg", allergens=[], city="Pune", budget=500)
     llm = FakeLLM([call("add_to_cart", dish_id="D2208", preview=True, max_total_inr=100)], [text("Too much.")])
-    events, _ = chat(t, "under 100", llm)
+    events, _ = chat(t, "order one, under 100", llm)
     assert "preview_ready" not in names(events) and "error" in reply(llm)[0]["preview"]
     llm = FakeLLM([call("add_to_cart", dish_id="D2208", mode="set", preview=True),
                    call("add_to_cart", dish_id="D9999", preview=True)], [text("One is missing.")])
-    events, _ = chat(t, "both", llm)
+    events, _ = chat(t, "add both", llm)
     assert "preview_ready" not in names(events) and len(tool_ends(events)) == 2
 
 
@@ -121,3 +121,25 @@ def test_a_third_search_after_two_empty_ones_is_not_run(client, chat, make_token
     hit = [call("search_restaurants")]  # searches that find something are not limited
     events, _ = chat(make_token(city="Mumbai"), "compare", FakeLLM(hit, hit, hit, [text("Here.")]))
     assert all(d["ok"] for d in tool_ends(events))
+
+
+def test_the_time_suggested_is_the_time_on_the_order(client, chat, make_token):
+    t = make_token(diet="jain", allergens=[], city="Mumbai", budget=1000)
+    llm = FakeLLM([call("search_restaurants", open_now_only=True)], [text("Which?")])
+    _, conv = chat(t, "lunch", llm)
+    rows = [(r, d) for r in reply(llm)[0]["result"]["restaurants"] for d in r.get("best_dishes", [])]
+    r, d = max(rows, key=lambda x: x[1]["eta_min"] - x[0]["eta_min"])
+    assert d["eta_min"] > r["eta_min"]  # a slow dish: the restaurant's own time would be too hopeful
+    events, _ = chat(t, "yes", FakeLLM([call("add_to_cart", dish_id=d["dish_id"], preview=True)], [text("Ok?")]), conv)
+    assert next(x for e, x in events if e == "preview_ready")["eta_min"] == d["eta_min"]
+    llm = FakeLLM([call("get_menu", restaurant_id=r["restaurant_id"])], [text("Here.")])
+    chat(t, "menu", llm)
+    menu = {x["dish_id"]: x["eta_min"] for x in reply(llm)[0]["result"]["dishes"]}
+    assert menu[d["dish_id"]] == d["eta_min"]
+
+
+def test_an_arrival_limit_leaves_out_slow_dishes(client, chat, make_token):
+    llm = FakeLLM([call("search_restaurants", max_eta_min=35, open_now_only=True)], [text("Quick ones.")])
+    chat(make_token(diet="veg", allergens=[], city="Pune"), "within 35 minutes", llm)
+    dishes = [d for r in reply(llm)[0]["result"]["restaurants"] for d in r.get("best_dishes", [])]
+    assert dishes and all(d["eta_min"] <= 35 for d in dishes)

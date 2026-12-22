@@ -135,6 +135,11 @@ and transcripts are never stored or logged, and recordings are limited per user 
 (200 a day) to protect the credit. The dataset's food names are sent as key terms, so dishes are recognised.
 Without a key, or when the service fails, typing works as before.
 
+**Spoken replies.** When a message was dictated, Genie's reply is also read aloud; any latest reply has a Listen
+button. `/api/voice/speak` takes only a conversation id and reads the reply stored on the server, so the browser
+can't spend the credit on text of its own, and nobody can hear another user's conversation. Up to 500 characters
+are read, with limits of 8 a minute and 30 a day per user, and 80 a day in total. The text always stays on screen.
+
 ## Confirmation gate
 
 `app/services/orders.py`. The gate lives on the server, so neither a model error nor injected text
@@ -194,10 +199,12 @@ Consent is checked in code, not left to the prompt:
 
 | The model asks to… | Code allows it only if… |
 |---|---|
-| `place_order` | a preview was shown in an **earlier** turn and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no"). The `confirmation_id` comes from the stored preview, not from the model. |
+| `add_to_cart` | the user asked to order or add something, is changing their cart, or is answering about a dish shown in an earlier turn (not a question, a "no" or "show me options"). "I want something healthy" gets a suggestion and a question, not a full cart. |
+| `place_order` | a preview was shown in an **earlier** turn, nothing new has been suggested since, and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no"). The `confirmation_id` comes from the stored preview, not from the model. |
 | `place_order` with a high-value total | the user's own message states the exact total ("Yes, place the order for ₹2,176"). Code sets `amount_confirmed`; whatever the model passes is ignored. |
 | `cancel_order` | the user's latest message asks to cancel. |
 
+These checks read English, Hinglish and Hindi in Devanagari, which is how voice input arrives.
 Otherwise the call isn't run. The model gets a `GATE: …` error that says what to ask the user. The
 server-side gate (above) still checks everything again.
 

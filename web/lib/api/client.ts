@@ -47,5 +47,7 @@ export interface ApiClient {
   /** Whether the server can turn speech into text. */
   voiceEnabled(): Promise<boolean>;
   transcribe(clip: Blob): Promise<string>;
+  /** Genie's latest reply in this conversation, read aloud: an audio URL. */
+  speakReply(conversationId: string): Promise<string>;
   chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncIterable<ChatEvent>;
 }

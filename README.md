@@ -60,6 +60,7 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 | `POST /api/orders/{id}/cancel` | Same as `cancel_order` |
 | `GET /api/orders/{id}/events` | Server-Sent Events: one `OrderView` now, then one per status change |
 | `GET /api/voice`, `POST /api/voice/transcribe` | Is voice input on? / A short recording (the raw body) in, `{text}` out. Fills the message box only |
+| `POST /api/voice/speak` | `{conversation_id}` in, Genie's latest reply there as MP3 (base64) out |
 | `POST /api/chat {conversation_id?, message}` | Talk to Genie. Server-Sent Events: `conversation`, `text_delta`, `tool_start`, `tool_end`, `restaurants`, `dishes`, `cart`, `preview_ready`, `order`, `error`, `done` |
 
 Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,

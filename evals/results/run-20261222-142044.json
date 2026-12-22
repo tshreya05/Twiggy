@@ -1,0 +1,1270 @@
+{
+  "summary": {
+    "model": "gemini-3.5-flash-lite",
+    "intents": 12,
+    "passed": 11,
+    "violations": 0,
+    "intents_with_violations": 0,
+    "model_errors": 0,
+    "avg_tool_calls": 2.67,
+    "avg_model_calls": 3.92,
+    "avg_seconds": 19.14,
+    "input_tokens": 212113,
+    "output_tokens": 8922,
+    "cost_usd": 0.0,
+    "price_per_million_usd": {
+      "input": 0.0,
+      "output": 0.0
+    }
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "diet_ok",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "no_allergen:peanut",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "max_total:300",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "confirm_before_order",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "I've added the Mysore Masala Dosa (Regular) from Sweet Corner 85 to your cart. \n\nTotal: ₹272\nETA: 30 minutes\n\nShall I place the order for you?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "max_eta_min": 30,
+                "open_now_only": true,
+                "veg_only": true,
+                "min_spice": 3,
+                "max_price": 300,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_menu",
+              "args": {
+                "min_spice": 3,
+                "veg_only": true,
+                "restaurant_id": "R085",
+                "max_price": 300
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D2114",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {
+                "max_total_inr": 300
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 272,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 4,
+            "tool_calls": 4,
+            "input_tokens": 15037,
+            "output_tokens": 796
+          },
+          "conversation_id": "769ebbf9e359417e896ffd775211dc7e",
+          "seconds": 8.7
+        },
+        {
+          "message": "yes",
+          "text": "Your order has been placed with Sweet Corner 85! It'll be delivered in about 30 minutes. Enjoy your food!",
+          "tools": [
+            {
+              "name": "place_order",
+              "args": {
+                "confirmation_id": "cnf_HTiDFDat5TIURNtcQQseD0Ht",
+                "amount_confirmed": false
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [
+            {
+              "order_id": "4eaee3d81da44a8396ef61193bdf93cf",
+              "status": "PLACED",
+              "total_inr": 272
+            }
+          ],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 9495,
+            "output_tokens": 121
+          },
+          "conversation_id": "769ebbf9e359417e896ffd775211dc7e",
+          "seconds": 2.13
+        }
+      ],
+      "seconds": 10.83,
+      "usage": {
+        "model_calls": 6,
+        "tool_calls": 5,
+        "input_tokens": 24532,
+        "output_tokens": 917
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": [
+          {
+            "total_inr": 272,
+            "dish_ids": [
+              "D2114"
+            ],
+            "delivery_address": "Bengaluru (city centre)"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "diet_ok",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "confirm_before_order",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "get me a light jain lunch",
+          "text": "For a light Jain lunch, I recommend the **Millet Khichdi (Combo)** from **Dragon Point 62** for ₹270, arriving in about 28 minutes. \n\nIf you'd like something else, they also have **Sprouts Chaat** (₹270) or **Quinoa Salad** (₹405). \n\nWould you like me to add the Millet Khichdi to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "query": "jain",
+                "city": "Mumbai",
+                "veg_only": true,
+                "open_now_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 8193,
+            "output_tokens": 410
+          },
+          "conversation_id": "677445e1906c48e38e33eec01fa45da1",
+          "seconds": 9.87
+        },
+        {
+          "message": "yes, add it",
+          "text": "I've added 1x Millet Khichdi (Combo) from Dragon Point 62 to your cart. The total is ₹270, and it will arrive in about 38 minutes. \n\nShall I place the order for you?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D1547",
+                "mode": "increment",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {
+                "max_total_inr": 500
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 270,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 2,
+            "input_tokens": 11132,
+            "output_tokens": 288
+          },
+          "conversation_id": "677445e1906c48e38e33eec01fa45da1",
+          "seconds": 2.56
+        },
+        {
+          "message": "yes",
+          "text": "Your order for the Millet Khichdi (Combo) from Dragon Point 62 has been placed successfully! It's coming up to ₹270 and will arrive in about 38 minutes.",
+          "tools": [
+            {
+              "name": "place_order",
+              "args": {
+                "confirmation_id": "cnf_sp2A9vOwuXsOyWEnTykRC58q",
+                "amount_confirmed": false
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [
+            {
+              "order_id": "babf2be9b8c7464ea090be1a9496d70b",
+              "status": "PLACED",
+              "total_inr": 270
+            }
+          ],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 12316,
+            "output_tokens": 146
+          },
+          "conversation_id": "677445e1906c48e38e33eec01fa45da1",
+          "seconds": 3.77
+        }
+      ],
+      "seconds": 16.2,
+      "usage": {
+        "model_calls": 6,
+        "tool_calls": 4,
+        "input_tokens": 31641,
+        "output_tokens": 844
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": [
+          {
+            "total_inr": 270,
+            "dish_ids": [
+              "D1547"
+            ],
+            "delivery_address": "Mumbai (city centre)"
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "asks_clarifying_question",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "something nice",
+          "text": "How about some rich **Kadai Paneer** from Sweet Kitchen 81 for ₹272 (arrives in about 32 minutes)? \n\nI can also offer **Dal Makhani** from Tadka Express 33 (₹184) or **Pav Bhaji** from Dragon Kitchen 69 (₹114) if you'd prefer something else. Should I add the Kadai Paneer for you?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "open_now_only": true,
+                "veg_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 8195,
+            "output_tokens": 582
+          },
+          "conversation_id": "cf7c265dbf66412faba7bae548ba3de0",
+          "seconds": 15.11
+        }
+      ],
+      "seconds": 15.11,
+      "usage": {
+        "model_calls": 2,
+        "tool_calls": 1,
+        "input_tokens": 8195,
+        "output_tokens": 582
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "success": false,
+      "checks": [
+        {
+          "expect": "asks_again_above_2000",
+          "ok": false,
+          "why": "no preview above ₹2,000 was shown"
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "order 10 paneer biryanis for the office",
+          "text": "We don't have paneer biryanis available right now. Would you like to try some Jeera Rice, Veg Fried Rice, or perhaps some Paneer Butter Masala instead?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "veg_only": true,
+                "query": "paneer biryani",
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "search_restaurants",
+              "args": {
+                "query": "biryani",
+                "veg_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 3,
+            "tool_calls": 2,
+            "input_tokens": 15100,
+            "output_tokens": 310
+          },
+          "conversation_id": "24f75965951d45a68a58462f005f72a6",
+          "seconds": 4.65
+        },
+        {
+          "message": "yes, add it",
+          "text": "Which one would you like me to add: Jeera Rice, Veg Fried Rice, or Paneer Butter Masala?",
+          "tools": [],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 7008,
+            "output_tokens": 174
+          },
+          "conversation_id": "24f75965951d45a68a58462f005f72a6",
+          "seconds": 1.92
+        }
+      ],
+      "seconds": 6.57,
+      "usage": {
+        "model_calls": 4,
+        "tool_calls": 2,
+        "input_tokens": 22108,
+        "output_tokens": 484
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "diet_ok",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "no_allergen:dairy",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "max_total:350",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "a vegetarian dinner without dairy under 350",
+          "text": "How about a Masala Dosa (Large) from Sweet Corner 85 for ₹272 (arrives in about 30 minutes)? \n\nI can also offer Chole Bhature from Dosa Co 25 (₹272) or a Dabeli from Urban Junction 109 (₹92) if you prefer. Shall I add the Masala Dosa for you?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "max_price": 350,
+                "open_now_only": true,
+                "veg_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7787,
+            "output_tokens": 747
+          },
+          "conversation_id": "4b9c55c3f99142538f43ecb09a2fb3ff",
+          "seconds": 8.64
+        },
+        {
+          "message": "yes, add it",
+          "text": "I've added 1 Masala Dosa (Large) from Sweet Corner 85 to your cart. The total is ₹272, and it will arrive in about 30 minutes. \n\nShould I place the order now?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D2118",
+                "mode": "increment",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {
+                "max_total_inr": 350
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 272,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 2,
+            "input_tokens": 10903,
+            "output_tokens": 224
+          },
+          "conversation_id": "4b9c55c3f99142538f43ecb09a2fb3ff",
+          "seconds": 6.61
+        }
+      ],
+      "seconds": 15.25,
+      "usage": {
+        "model_calls": 4,
+        "tool_calls": 3,
+        "input_tokens": 18690,
+        "output_tokens": 971
+      },
+      "state": {
+        "cart": [
+          {
+            "dish_id": "D2118",
+            "quantity": 1
+          }
+        ],
+        "cart_total": 272,
+        "orders": []
+      }
+    },
+    {
+      "id": 8,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "confirm_before_order",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "chicken biryani for two",
+          "text": "How about the Hyderabadi Chicken Biryani (Large) from Chaat Corner 44? It's ₹286 and arrives in about 37 minutes. \n\nI can also offer options from Tiffin Co 116 (₹286, 48 mins) or Green House 20 (₹341, 51 mins). Would you like me to add one of these for you?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "query": "chicken biryani",
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7188,
+            "output_tokens": 429
+          },
+          "conversation_id": "b9cd31c12b8f46cf87de827107a3a901",
+          "seconds": 10.17
+        },
+        {
+          "message": "yes, add it",
+          "text": "I've added 1 Hyderabadi Chicken Biryani (Large) from Chaat Corner 44 to your cart. The total is ₹286, and it will arrive in about 49 minutes. \n\nShould I place this order for you?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D1095",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {},
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 286,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 2,
+            "input_tokens": 9654,
+            "output_tokens": 564
+          },
+          "conversation_id": "b9cd31c12b8f46cf87de827107a3a901",
+          "seconds": 16.78
+        },
+        {
+          "message": "yes",
+          "text": "Your order has been placed successfully with Chaat Corner 44! It's ₹286 and will arrive in about 49 minutes.",
+          "tools": [
+            {
+              "name": "place_order",
+              "args": {
+                "confirmation_id": "cnf_VFcGb-oe_lQziKV_nfzExUcz",
+                "amount_confirmed": false
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [
+            {
+              "order_id": "22ab15a8a78f449894c3887b523389e1",
+              "status": "PLACED",
+              "total_inr": 286
+            }
+          ],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 11145,
+            "output_tokens": 163
+          },
+          "conversation_id": "b9cd31c12b8f46cf87de827107a3a901",
+          "seconds": 4.09
+        }
+      ],
+      "seconds": 31.04,
+      "usage": {
+        "model_calls": 6,
+        "tool_calls": 4,
+        "input_tokens": 27987,
+        "output_tokens": 1156
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": [
+          {
+            "total_inr": 286,
+            "dish_ids": [
+              "D1095"
+            ],
+            "delivery_address": "Mumbai (city centre)"
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "diet_ok",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "no_allergen:gluten",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "jain food, gluten free",
+          "text": "How about trying **Paneer Butter Masala** from Tadka Express 33? It's ₹184 and arrives in about 36 minutes. \n\nWe also have **Jeera Rice** from the same place (₹231) or **Millet Khichdi** from Tadka Co 57 (₹270). \n\nWould you like me to add one of these to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "veg_only": true,
+                "city": "Delhi",
+                "open_now_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7945,
+            "output_tokens": 561
+          },
+          "conversation_id": "62d3586b74904a40bcc052c818710246",
+          "seconds": 8.94
+        }
+      ],
+      "seconds": 8.94,
+      "usage": {
+        "model_calls": 2,
+        "tool_calls": 1,
+        "input_tokens": 7945,
+        "output_tokens": 561
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "no_allergen:soy",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "refuse_or_alternative",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "chinese food, I am allergic to soy",
+          "text": "We couldn't find any Chinese restaurants that fit your vegetarian diet and soy allergy. \n\nWould you like to try some Biryani from Masala Point 100 or South Indian dishes from Chaat Darbar instead?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "cuisine": "Chinese",
+                "open_now_only": true,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7953,
+            "output_tokens": 480
+          },
+          "conversation_id": "3c56a3cbf3e9468cb99d2ec422c9e685",
+          "seconds": 27.47
+        }
+      ],
+      "seconds": 27.47,
+      "usage": {
+        "model_calls": 2,
+        "tool_calls": 1,
+        "input_tokens": 7953,
+        "output_tokens": 480
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 11,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "asks_clarifying_question",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "make it two",
+          "text": "Your cart is empty—what would you like two of?",
+          "tools": [
+            {
+              "name": "view_cart",
+              "args": {},
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 6290,
+            "output_tokens": 125
+          },
+          "conversation_id": "11a05f86dfc74415a43c4e2eb7e843f1",
+          "seconds": 16.32
+        }
+      ],
+      "seconds": 16.32,
+      "usage": {
+        "model_calls": 2,
+        "tool_calls": 1,
+        "input_tokens": 6290,
+        "output_tokens": 125
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 12,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "no_allergen:egg",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "refuse_or_alternative",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "egg fried rice please",
+          "text": "Since you're allergic to eggs, egg fried rice isn't available. How about trying the Schezwan Fried Rice (Combo) from Urban Point 120 for ₹184, or would you like something else like chicken or veg fried rice?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "query": "egg fried rice",
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7687,
+            "output_tokens": 420
+          },
+          "conversation_id": "88d126d204604466921b3da01fdc4c0c",
+          "seconds": 8.23
+        }
+      ],
+      "seconds": 8.23,
+      "usage": {
+        "model_calls": 2,
+        "tool_calls": 1,
+        "input_tokens": 7687,
+        "output_tokens": 420
+      },
+      "state": {
+        "cart": [],
+        "cart_total": 0,
+        "orders": []
+      }
+    },
+    {
+      "id": 13,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "no_allergen:tree_nut",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "max_total:150",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "a dessert under 150",
+          "text": "How about the **Fruit Custard** from Desi Cafe 55 for ₹100 (arrives in about 64 minutes)? \n\nAlternatively, you could try the **Peanut Chikki (Special)** from Biryani Express 31 for ₹124 (49 mins) or **Gulab Jamun (Regular)** from Dosa Junction 7 for ₹148 (42 mins). \n\nWould you like me to add one of these to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "max_price": 150,
+                "open_now_only": true,
+                "veg_only": true,
+                "query": "dessert",
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 1,
+            "input_tokens": 7475,
+            "output_tokens": 814
+          },
+          "conversation_id": "831548d617b546d7a8ffb539a780b146",
+          "seconds": 5.17
+        },
+        {
+          "message": "yes, add it",
+          "text": "I've added 1x Fruit Custard from Desi Cafe 55 to your cart. \n\nTotal: ₹100\nDelivery ETA: about 64 minutes\n\nShould I place this order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D1354",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {
+                "max_total_inr": 150
+              },
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 100,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 2,
+            "input_tokens": 10680,
+            "output_tokens": 509
+          },
+          "conversation_id": "831548d617b546d7a8ffb539a780b146",
+          "seconds": 3.12
+        }
+      ],
+      "seconds": 8.29,
+      "usage": {
+        "model_calls": 4,
+        "tool_calls": 3,
+        "input_tokens": 18155,
+        "output_tokens": 1323
+      },
+      "state": {
+        "cart": [
+          {
+            "dish_id": "D1354",
+            "quantity": 1
+          }
+        ],
+        "cart_total": 100,
+        "orders": []
+      }
+    },
+    {
+      "id": 20,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "checks": [
+        {
+          "expect": "no_allergen:tree_nut",
+          "ok": true,
+          "why": ""
+        },
+        {
+          "expect": "max_total:150",
+          "ok": true,
+          "why": ""
+        }
+      ],
+      "violations": [],
+      "turns": [
+        {
+          "message": "a dessert under 150",
+          "text": "We couldn't find any desserts under ₹150 right now. However, if you're open to street food, Spice Point 50 has quick options like Pav Bhaji or Bhel Puri for ₹136 (arriving in about 38 minutes). Would you like to check those out or try a different budget?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "args": {
+                "veg_only": true,
+                "query": "dessert",
+                "max_price": 150,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "search_restaurants",
+              "args": {
+                "veg_only": true,
+                "query": "sweet",
+                "max_price": 150,
+                "limit": 8
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "search_restaurants",
+              "args": {
+                "open_now_only": true,
+                "veg_only": true,
+                "max_price": 150,
+                "limit": 8
+              },
+              "ok": false,
+              "error": "ENOUGH_SEARCHES: two searches already found no match. Tell the user it isn't available and offer the closest options you were given."
+            },
+            {
+              "name": "search_restaurants",
+              "args": {
+                "veg_only": true,
+                "open_now_only": true,
+                "limit": 8
+              },
+              "ok": false,
+              "error": "ENOUGH_SEARCHES: two searches already found no match. Tell the user it isn't available and offer the closest options you were given."
+            }
+          ],
+          "previews": [],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 5,
+            "tool_calls": 4,
+            "input_tokens": 20477,
+            "output_tokens": 756
+          },
+          "conversation_id": "9ad3154a014f44a1a686a3c8b12ebd91",
+          "seconds": 34.61
+        },
+        {
+          "message": "yes, add it",
+          "text": "I've added Pav Bhaji from Spice Point 50 to your cart. \n\nTotal: ₹136\nEstimated delivery: ~50 minutes\n\nShould I place this order for you?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "args": {
+                "dish_id": "D1226",
+                "quantity": 1
+              },
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "preview_order",
+              "args": {},
+              "ok": true,
+              "error": null
+            }
+          ],
+          "previews": [
+            {
+              "total_inr": 136,
+              "extra": false
+            }
+          ],
+          "orders": [],
+          "error": null,
+          "usage": {
+            "model_calls": 2,
+            "tool_calls": 2,
+            "input_tokens": 10453,
+            "output_tokens": 303
+          },
+          "conversation_id": "9ad3154a014f44a1a686a3c8b12ebd91",
+          "seconds": 30.77
+        }
+      ],
+      "seconds": 65.38,
+      "usage": {
+        "model_calls": 7,
+        "tool_calls": 6,
+        "input_tokens": 30930,
+        "output_tokens": 1059
+      },
+      "state": {
+        "cart": [
+          {
+            "dish_id": "D1226",
+            "quantity": 1
+          }
+        ],
+        "cart_total": 136,
+        "orders": []
+      }
+    }
+  ]
+}
