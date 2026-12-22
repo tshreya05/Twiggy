@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![Tests](https://github.com/tshreya05/Twiggy/actions/workflows/tests.yml/badge.svg)](https://github.com/tshreya05/Twiggy/actions/workflows/tests.yml)
+
 Order food from any MCP-capable assistant (Claude Desktop, Cursor, MCP Inspector) or from Twiggy's own
 chat agent, **Genie**, safely. Diet, allergens, budget and order confirmation are enforced by the server,
 not left to the model.
@@ -30,7 +32,7 @@ python -m app.data.loader       # load restaurants + dishes (also done automatic
 uvicorn app.main:app --port 8000
 ```
 
-Tests: `pytest -q`. Smoke test with a real MCP client against a running server:
+Tests: `pytest -q`, and `npm test` in `web/`. GitHub runs both on every push, the server tests on SQLite and Postgres. Smoke test with a real MCP client against a running server:
 `python scripts/mcp_smoke.py` (search → menu → refused peanut dish → add → preview → place → track → cancel).
 
 Web app (`web/`, Next.js): `npm install`, then `npm run dev` in `web/`. It uses a built-in mock API by default.
