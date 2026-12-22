@@ -16,15 +16,17 @@ import statistics
 import sys
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.orm import Session
 
 from app.config import REPO_ROOT
-from app.db.models import VEG_TYPES, Dish, Restaurant
+from app.db.models import VEG_TYPES, Base, Dish, Restaurant
 from app.db.session import create_all, session_scope
 from app.services.allergens import canonical_list
 from app.services.geo import normalise_city
 
 DEFAULT_DATA_DIR = REPO_ROOT / "data" / "twiggy_v1"
+SEED_LOCK = 7_201_120  # any fixed number; identifies the "loading the dataset" lock in Postgres
 
 
 def _bool(v) -> bool:
@@ -80,9 +82,8 @@ def parse_dish(d: dict, cuisine: str) -> dict:
     )
 
 
-def load(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[int, int]:
-    """Upsert restaurants and dishes. Idempotent. Returns (restaurants, dishes) loaded."""
-    create_all()
+def _parse(data_dir: Path) -> tuple[list[dict], list[dict]]:
+    """Read and validate the dataset: (restaurants, dishes) as table rows."""
     restaurants = {r["id"]: r for r in (parse_restaurant(x) for x in _read(data_dir, "restaurants"))}
     raw_dishes = _read(data_dir, "dishes")
     orphans = [str(d["id"]) for d in raw_dishes if str(d["restaurant_id"]).strip() not in restaurants]
@@ -97,22 +98,41 @@ def load(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[int, int]:
     for rid, r in restaurants.items():
         r["prep_time_min"] = round(statistics.median(preps.get(rid, [20])))
 
+    return list(restaurants.values()), dishes
+
+
+def _write(s: Session, restaurants: list[dict], dishes: list[dict]) -> None:
+    """Insert new rows and update existing ones in bulk: row by row takes minutes on a remote database."""
+    for model, rows in ((Restaurant, restaurants), (Dish, dishes)):
+        have = set(s.scalars(select(model.id)))
+        new = [r for r in rows if r["id"] not in have]
+        old = [r for r in rows if r["id"] in have]
+        if new:
+            s.execute(insert(model), new)
+        if old:
+            s.execute(update(model), old)
+
+
+def load(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[int, int]:
+    """Upsert restaurants and dishes. Idempotent. Returns (restaurants, dishes) loaded."""
+    restaurants, dishes = _parse(data_dir)
+    create_all()
     with session_scope() as s:
-        for r in restaurants.values():
-            s.merge(Restaurant(**r))
-        s.flush()
-        for d in dishes:
-            s.merge(Dish(**d))
+        _write(s, restaurants, dishes)
     return len(restaurants), len(dishes)
 
 
 def ensure_seeded() -> None:
-    """Load the dataset if the restaurants table is empty."""
-    create_all()
+    """Create the tables and load the dataset if the restaurants table is empty.
+
+    Several copies of the API can start at once on a serverless host, so on Postgres one of them does this
+    while the others wait, then find it done. The lock ends with the transaction."""
     with session_scope() as s:
-        if s.scalar(select(Restaurant.id).limit(1)) is not None:
-            return
-    load()
+        if s.get_bind().dialect.name == "postgresql":
+            s.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SEED_LOCK})
+        Base.metadata.create_all(s.connection())
+        if s.scalar(select(Restaurant.id).limit(1)) is None:
+            _write(s, *_parse(DEFAULT_DATA_DIR))
 
 
 if __name__ == "__main__":

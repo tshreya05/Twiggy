@@ -18,6 +18,8 @@ def configure(url: str | None = None) -> None:
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:  # Neon's pooled connections can't be relied on to keep prepared statements
+        kwargs["connect_args"] = {"prepare_threshold": None}
     _engine = create_engine(url, **kwargs)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 

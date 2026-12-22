@@ -152,13 +152,24 @@ two clarifying intents: 0 model errors, and every remaining failure is a dataset
 Pune (#5, #15, #29) and no desserts under ₹150 in Mumbai or Hyderabad (#20, #34). The same requests pass in
 cities that have the food. Full details: `evals/failure_log.md`. A clean full re-run replaces these numbers.
 
-## Deploy (Render, free plan)
+## Deploy (Vercel + Neon, free plans)
 
-`render.yaml` describes both services. In Render: **New → Blueprint**, pick this repository, then fill in the
-values it asks for: `DATABASE_URL` (Neon connection string), `GEMINI_API_KEY`, `CORS_ORIGINS` (the web
-service's URL) and `NEXT_PUBLIC_API_BASE_URL` (the API's URL). `JWT_SECRET` is generated. No payment card is
-needed. Check `https://<api>/health`: it reports `"db": "postgresql"` once Neon is reachable. Free services
-sleep after ~15 minutes idle, so open both URLs a few minutes before a demo.
+Two Vercel projects from this one repository, plus a Neon Postgres database.
+
+| | API project | Web project |
+|---|---|---|
+| Root Directory | `./` (repository root) | `web` |
+| Framework | FastAPI | Next.js |
+| Variables | `DATABASE_URL` (Neon), `JWT_SECRET` (long random string), `GEMINI_API_KEY`, `GEMINI_MODEL`, `PUBLIC_BASE_URL` (this project's URL), `CORS_ORIGINS` (the web project's URL) | `NEXT_PUBLIC_API_BASE_URL` (the API project's URL), `NEXT_PUBLIC_USE_MOCK` = `0` |
+
+1. Deploy the API. Its first start creates the tables and loads the dataset; `https://<api>/health` should report
+   `"db": "postgresql"`.
+2. Deploy the web app with the API's URL.
+3. Set `CORS_ORIGINS` on the API to the web app's URL and redeploy the API.
+
+Variable changes only apply after a redeploy. Check the live MCP server with
+`python scripts/mcp_smoke.py https://<api>`. The first request after a quiet spell is slower while the API and
+Neon wake up. (`render.yaml` is an alternative setup for Render.)
 
 ## Docs
 

@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 POLL_SECONDS = 1.0
 KEEPALIVE_SECONDS = 15.0
-MAX_STREAM_SECONDS = 15 * 60
+MAX_STREAM_SECONDS = 4 * 60  # under Vercel's 5-minute limit; the web app reconnects if an order takes longer
 
 
 @router.get("", response_model=list[OrderView])
