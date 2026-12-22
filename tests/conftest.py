@@ -1,4 +1,6 @@
-"""Test setup: a throwaway SQLite database seeded with the team dataset (data/twiggy_v1)."""
+"""Test setup: a throwaway SQLite database seeded with the team dataset (data/twiggy_v1).
+
+Set TEST_DATABASE_URL to run the same tests on Postgres. Use an empty test database, never the app's own."""
 
 import os
 import tempfile
@@ -7,7 +9,7 @@ from pathlib import Path
 import pytest
 
 _DB = Path(tempfile.mkdtemp()) / "test.db"
-os.environ["DATABASE_URL"] = f"sqlite:///{_DB.as_posix()}"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_DB.as_posix()}"
 os.environ.setdefault("JWT_SECRET", "test-secret-at-least-32-bytes-long-xxxxxxxx")
 
 from app.config import get_settings  # noqa: E402
@@ -16,7 +18,7 @@ get_settings.cache_clear()
 
 from app.db import session as db_session  # noqa: E402
 
-db_session.configure(os.environ["DATABASE_URL"])
+db_session.configure(get_settings().sqlalchemy_url)
 
 from fastapi.testclient import TestClient  # noqa: E402
 

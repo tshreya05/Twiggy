@@ -25,6 +25,7 @@ python -m venv .venv
 .venv/Scripts/activate          # Windows;  source .venv/bin/activate on macOS/Linux
 pip install -r requirements.txt
 cp .env.example .env            # fill in; leave DATABASE_URL empty to use local SQLite
+python scripts/setup_postgres.py  # optional: use a local Postgres (creates the database, tables and data)
 python -m app.data.loader       # load restaurants + dishes (also done automatically on first start)
 uvicorn app.main:app --port 8000
 ```

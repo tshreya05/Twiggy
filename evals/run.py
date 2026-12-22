@@ -52,7 +52,7 @@ os.environ["DATABASE_URL"] = "sqlite:///" + str(_tmp / "eval.db").replace("\\", 
 from sqlalchemy import select  # noqa: E402
 
 from app.agent import genie  # noqa: E402
-from app.agent.gemini import GeminiLLM, LLMError  # noqa: E402
+from app.agent.gemini import GeminiLLM, LLMError, is_daily_limit  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.data.loader import load  # noqa: E402
 from app.db.models import Dish, Order, User  # noqa: E402
@@ -88,6 +88,7 @@ async def run_turn(llm, user_id: str, conv: str | None, message: str) -> dict:
                                        "total_inr": data["total_inr"]})
             elif event == "error":
                 turn["error"] = data["message"]
+                turn["error_detail"] = getattr(llm, "last_error", "")
             elif event == "done":
                 turn["usage"] = data.get("usage") or {}
     except LLMError as e:
@@ -298,11 +299,20 @@ async def main() -> int:
         if n > 1:
             await asyncio.sleep(args.delay)
         r = await run_intent(llm, intent)
+        if any(t["error"] and is_daily_limit(t.get("error_detail", "")) for t in r["turns"]):
+            # Not a Genie failure, and every later intent would hit it too: report these as not run.
+            left = ",".join(str(i["id"]) for i in intents[n - 1:])
+            print(f"\nGemini's daily free limit is used up. Not run: {left}\nLater, run them with --ids {left}")
+            break
         results.append(r)
         mark = "PASS" if r["success"] else "FAIL"
         why = "; ".join(f"{c['expect']}: {c['why']}" for c in r["checks"] if not c["ok"])
         print(f"[{n}/{len(intents)}] #{r['id']:>2} {mark}  {r['seconds']:>5}s  tools={r['usage']['tool_calls']}  "
               f"{r['text'][:50]}" + (f"  -- {why}" if why else ""), flush=True)
+
+    if not results:
+        print("Nothing was run, so no results were saved.")
+        return 1
 
     summary = summarise(results, llm.model, price_in, price_out)
     out = Path(args.out)

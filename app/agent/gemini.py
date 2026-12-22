@@ -16,12 +16,19 @@ from app.config import get_settings
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent"
 
 
-def _retry_delay(body: str) -> float | None:
-    """Seconds Gemini asks us to wait before retrying (RetryInfo.retryDelay, e.g. "23s"), if given."""
-    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', body)
-    if m:
-        return float(m.group(1))
-    return 20.0 if "per minute" in body.lower() else None
+def is_daily_limit(body: str) -> bool:
+    return bool(re.search(r"per[ _]?day", body, re.IGNORECASE))
+
+
+def _retry_delay(body: str, attempt: int = 0) -> float | None:
+    """Seconds to wait before retrying a 429, or None when waiting won't help (a daily limit).
+
+    Uses the wait Gemini asks for ("retryDelay": "23s", or "retry in 23.5s" in the message). Some 429s
+    give none; those get 15, 30, then 45 seconds, enough for a per-minute window to pass."""
+    if is_daily_limit(body):
+        return None
+    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', body) or re.search(r"retry in (\d+(?:\.\d+)?)s", body)
+    return float(m.group(1)) if m else 15.0 * (attempt + 1)
 
 
 class LLMError(Exception):
@@ -30,6 +37,7 @@ class LLMError(Exception):
     def __init__(self, message: str, detail: str = ""):
         super().__init__(detail or message)
         self.message = message
+        self.detail = detail  # for logs and eval results only, never shown to the user
 
 
 class LLM(Protocol):
@@ -46,6 +54,7 @@ class GeminiLLM:
         s = get_settings()
         self.api_key = api_key or s.gemini_api_key
         self.model = model or s.gemini_model
+        self.last_error = ""  # raw reason for the last failed call
         self.thinking_level = thinking_level
         # Token counts of the most recent call (Gemini's usageMetadata), for evals and cost reporting.
         self.last_usage: dict = {}
@@ -75,7 +84,7 @@ class GeminiLLM:
                         if r.status_code == 429 and attempt < 3:
                             # Per-minute limit: wait as long as Gemini asks (up to a minute), then retry.
                             # A daily limit asks for far longer, so it fails fast below.
-                            wait = _retry_delay((await r.aread()).decode("utf-8", "replace"))
+                            wait = _retry_delay((await r.aread()).decode("utf-8", "replace"), attempt)
                             if wait is not None and wait <= 60:
                                 await anyio.sleep(wait + 1)
                                 continue
@@ -88,7 +97,11 @@ class GeminiLLM:
                             body["generationConfig"].pop("thinkingConfig", None)
                             continue
                         if r.status_code != 200:
-                            detail = (await r.aread()).decode("utf-8", "replace")[:500]
+                            detail = (await r.aread()).decode("utf-8", "replace")[:1500]
+                            self.last_error = f"HTTP {r.status_code}: {detail}"
+                            if r.status_code == 429 and is_daily_limit(detail):
+                                raise LLMError("Genie has used up its free AI requests for today. Your cart and "
+                                               "orders are safe; please try again later.", detail)
                             if r.status_code == 429:
                                 raise LLMError("Genie is getting a lot of requests right now. Please try again "
                                                "in a minute.", detail)
