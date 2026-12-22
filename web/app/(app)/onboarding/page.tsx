@@ -2,19 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/layout/Page";
-import { ProfileForm } from "@/components/profile/ProfileForm";
+import { ProfileDeck } from "@/components/profile/ProfileDeck";
 
 export default function OnboardingPage() {
   const router = useRouter();
   return (
     <Page
       title="Before we start"
-      subtitle="Tell Genie what you eat and where to deliver."
+      subtitle="Four quick questions, so every suggestion suits you."
     >
-      <ProfileForm
-        submitLabel="Save and continue"
-        onSaved={() => router.push("/")}
-      />
+      <ProfileDeck onDone={() => router.push("/")} />
     </Page>
   );
 }

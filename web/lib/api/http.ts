@@ -24,6 +24,11 @@ async function readJson(res: Response): Promise<unknown> {
 /** Maps a non-2xx response to an ApiError. Calls handleUnauthorized on 401. */
 async function toApiError(res: Response): Promise<ApiError> {
   if (res.status === 401) {
+    // A wrong email or password is also a 401, but no session ended: show the server's message.
+    const body = (await readJson(res)) as { error?: unknown; message?: unknown } | undefined;
+    if (body?.error === "INVALID_CREDENTIALS" && typeof body.message === "string") {
+      return new ApiError("http", body.message, 401, body.error);
+    }
     handleUnauthorized();
     return new ApiError("unauthorized", MESSAGES.unauthorized, 401);
   }

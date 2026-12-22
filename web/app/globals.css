@@ -236,3 +236,99 @@ input:-webkit-autofill:focus {
     animation: none;
   }
 }
+/* Question cards: first-time setup is a deck with the coming cards' edges showing below; the profile page
+   lays the same cards out flat and turns one over to edit it. */
+.deck {
+  position: relative;
+  padding-bottom: 16px;
+}
+.deck::before,
+.deck::after {
+  content: "";
+  position: absolute;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper-2);
+  transition: opacity 180ms var(--ease);
+}
+.deck::before {
+  inset: auto 24px 0;
+}
+.deck::after {
+  inset: auto 12px 8px;
+}
+.deck[data-left="1"]::before,
+.deck[data-left="0"]::before,
+.deck[data-left="0"]::after {
+  opacity: 0;
+}
+.deck-card,
+.deck-front {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.deck-card {
+  position: relative;
+  z-index: 1;
+  padding: 20px;
+  box-shadow: 0 6px 20px -12px rgb(30 27 22 / 0.25);
+}
+.deck > .deck-card {
+  display: flex;
+  min-height: 440px;
+  flex-direction: column;
+}
+.deck-front {
+  display: flex;
+  min-height: 132px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.deck-front:hover {
+  border-color: var(--ink);
+}
+@media (min-width: 640px) {
+  .deck-card {
+    padding: 32px;
+  }
+}
+
+@keyframes deck-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from)) rotate(var(--tilt));
+  }
+}
+@keyframes deck-turn {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(-55deg);
+  }
+}
+.deck-next {
+  --from: 48px;
+  --tilt: 1.5deg;
+  animation: deck-in 280ms var(--ease);
+}
+.deck-back {
+  --from: -48px;
+  --tilt: -1.5deg;
+  animation: deck-in 280ms var(--ease);
+}
+.deck-turn {
+  transform-origin: top;
+  animation: deck-turn 320ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-next,
+  .deck-back,
+  .deck-turn {
+    animation: fade-in 150ms linear both;
+  }
+}
