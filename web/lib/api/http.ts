@@ -47,7 +47,8 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new ApiError("network", MESSAGES.network);
   }
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const raw = body instanceof Blob;
+  const headers: Record<string, string> = { "Content-Type": raw ? body.type : "application/json" };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -56,7 +57,7 @@ export async function request<T>(method: string, path: string, body?: unknown, s
     res = await fetch(`${baseUrl()}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       signal,
     });
   } catch (err) {
@@ -127,6 +128,12 @@ export class HttpApi implements ApiClient {
   }
   followOrder(id: string, signal: AbortSignal): AsyncGenerator<OrderView> {
     return orderStream(id, signal);
+  }
+  async voiceEnabled() {
+    return (await request<{ enabled: boolean }>("GET", "/api/voice")).enabled;
+  }
+  async transcribe(clip: Blob) {
+    return (await request<{ text: string }>("POST", "/api/voice/transcribe", clip)).text;
   }
   chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     return chatStream(body, signal);

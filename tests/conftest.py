@@ -10,6 +10,7 @@ import pytest
 
 _DB = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_DB.as_posix()}"
+os.environ["SARVAM_API_KEY"] = ""  # tests never call the real speech service, whatever is in .env
 os.environ.setdefault("JWT_SECRET", "test-secret-at-least-32-bytes-long-xxxxxxxx")
 
 from app.config import get_settings  # noqa: E402

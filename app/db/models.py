@@ -162,6 +162,16 @@ class OrderEvent(Base):
     order: Mapped[Order] = relationship(back_populates="events")
 
 
+class VoiceClip(Base):
+    """One recording sent to speech-to-text. Only the count is kept, for the limits; never the audio or text."""
+
+    __tablename__ = "voice_clips"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Conversation(Base):
     """A Genie chat. `contents` is the model-facing history (Gemini format); `state` holds what the code
     needs to enforce confirmation: the turn counter and the preview the user was last shown."""

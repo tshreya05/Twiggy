@@ -59,6 +59,7 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 | `POST /api/orders {confirmation_id, confirmed_total_inr?}` | Same as `place_order`; above ₹2,000 or over budget, `confirmed_total_inr` must be the exact total |
 | `POST /api/orders/{id}/cancel` | Same as `cancel_order` |
 | `GET /api/orders/{id}/events` | Server-Sent Events: one `OrderView` now, then one per status change |
+| `GET /api/voice`, `POST /api/voice/transcribe` | Is voice input on? / A short recording (the raw body) in, `{text}` out. Fills the message box only |
 | `POST /api/chat {conversation_id?, message}` | Talk to Genie. Server-Sent Events: `conversation`, `text_delta`, `tool_start`, `tool_end`, `restaurants`, `dishes`, `cart`, `preview_ready`, `order`, `error`, `done` |
 
 Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,
@@ -166,7 +167,7 @@ Two Vercel projects from this one repository, plus a Neon Postgres database.
 |---|---|---|
 | Root Directory | `./` (repository root) | `web` |
 | Framework | FastAPI | Next.js |
-| Variables | `DATABASE_URL` (Neon), `JWT_SECRET` (long random string), `GEMINI_API_KEY`, `GEMINI_MODEL`, `PUBLIC_BASE_URL` (this project's URL), `CORS_ORIGINS` (the web project's URL) | `NEXT_PUBLIC_API_BASE_URL` (the API project's URL), `NEXT_PUBLIC_USE_MOCK` = `0` |
+| Variables | `DATABASE_URL` (Neon), `JWT_SECRET` (long random string), `GEMINI_API_KEY`, `GEMINI_MODEL`, `SARVAM_API_KEY` (optional, for voice), `PUBLIC_BASE_URL` (this project's URL), `CORS_ORIGINS` (the web project's URL) | `NEXT_PUBLIC_API_BASE_URL` (the API project's URL), `NEXT_PUBLIC_USE_MOCK` = `0` |
 
 1. Deploy the API. Its first start creates the tables and loads the dataset; `https://<api>/health` should report
    `"db": "postgresql"`.

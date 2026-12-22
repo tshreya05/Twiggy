@@ -42,6 +42,7 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `restaurants.py` (search and menus for the Browse page), `cart.py`, `orders.py` (incl. SSE), `chat.py` (Genie, SSE) |
 | `app/services/history.py` | A user's own past orders, for "the usual" and reorders (Genie only) |
 | `app/agent/genie.py` | Genie's loop: system prompt from the profile, tool calls, consent gates, UI events, history |
+| `app/agent/find.py` | Best dishes and closest matches added to Genie's searches (Genie only) |
 | `app/agent/gemini.py` | Streaming Gemini client (REST, function calling), behind a small `LLM` protocol |
 | `app/agent/confirm.py` | Reads the user's own words: a clear yes, a stated amount, a request to cancel |
 
@@ -124,6 +125,16 @@ ETA = 15 + 6 + 5 = **26 min**.
 - **Closed restaurants** are rejected in the service layer.
 - `get_menu` hides unsafe dishes by default, so the model rarely even sees them.
 
+## Voice input
+
+The microphone in the chat records up to 25 seconds and posts it to `/api/voice/transcribe`, which passes it to
+Sarvam AI (`app/services/voice.py`) and returns text. The text goes **into the message box, not to Genie**: the user
+reads it and presses Send. Speech is misheard ("fifteen" / "fifty"), so it must never place an order by itself, and
+from Send onwards a spoken message meets exactly the same rules as a typed one. The key stays on the server, audio
+and transcripts are never stored or logged, and recordings are limited per user (8 a minute, 60 a day) and in total
+(200 a day) to protect the credit. The dataset's food names are sent as key terms, so dishes are recognised.
+Without a key, or when the service fails, typing works as before.
+
 ## Confirmation gate
 
 `app/services/orders.py`. The gate lives on the server, so neither a model error nor injected text
@@ -162,6 +173,12 @@ the total the user ticked and the server compares it with the stored one; it nev
   read-only and is not on the MCP server, which exposes exactly the 8 ordering tools. Each dish is re-checked
   against today's profile, city and opening hours, so an old order can't bring back a dish the user has since
   ruled out; `add_to_cart` and the consent gate then apply as usual. A user with no orders gets a question.
+- **Fewer trips to the model.** Most of the waiting is the model, not the database, so three things save calls:
+  each open restaurant in a search arrives with its three best dishes (taken from `get_menu`, so only safe
+  ones); `add_to_cart` accepts `preview=true`, and code then runs the ordinary `preview_order` once every
+  dish is in; and a search that finds nothing open brings the closest open options, with a note telling the
+  model to say they aren't what was asked for. Only the search words are loosened, never the price, spice,
+  time or diet filters. This is in Genie only: the MCP tools and the consent gates are unchanged.
 - **Loop.** The model streams text and function calls. Code runs each call, sends the result back, and
   repeats, for at most 8 rounds per message. Each tool result also becomes a UI event (restaurant and
   dish cards, the cart, the preview card, the order tracker), and the trace shows each call's

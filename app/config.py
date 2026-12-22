@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     jwt_ttl_hours: int = 24 * 7
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY"))
     gemini_model: str = Field(default="gemini-3.5-flash-lite", validation_alias="GEMINI_MODEL")
+    # Speech to text for the message box. Empty: the web app shows no microphone.
+    sarvam_api_key: str = Field(default="", validation_alias="SARVAM_API_KEY")
     public_base_url: str = Field(default="http://localhost:8000",
                                  validation_alias=AliasChoices("PUBLIC_BASE_URL", "RENDER_EXTERNAL_URL"))
     # Comma-separated web origins allowed to call the REST API (the deployed web URL goes here too).

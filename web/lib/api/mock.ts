@@ -265,6 +265,12 @@ export class MockApi implements ApiClient {
     }
     if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);
   }
+  async voiceEnabled(): Promise<boolean> {
+    return false; // needs the server's speech service
+  }
+  async transcribe(): Promise<string> {
+    fail(503, "VOICE_UNAVAILABLE", "Voice needs the real server.");
+  }
   async *chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     requireToken();
     if (signal.aborted) throw new ApiError("aborted", MESSAGES.aborted);

@@ -44,5 +44,8 @@ export interface ApiClient {
   getOrder(id: string): Promise<OrderView>;
   cancelOrder(id: string): Promise<{ message: string; order: OrderView }>;
   followOrder(id: string, signal: AbortSignal): AsyncIterable<OrderView>;
+  /** Whether the server can turn speech into text. */
+  voiceEnabled(): Promise<boolean>;
+  transcribe(clip: Blob): Promise<string>;
   chat(body: { conversation_id: string | null; message: string }, signal: AbortSignal): AsyncIterable<ChatEvent>;
 }
