@@ -1,6 +1,6 @@
 import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MenuDish, RestaurantSummary } from "@/lib/api/types";
 import type { Message, Part } from "@/lib/chat/reducer";
 import { groupParts, replyFirst } from "@/lib/chat/group";
@@ -40,6 +40,63 @@ it("says a reply is on its way while only the food has arrived", () => {
   expect(shown([list], "streaming")).toContain("Genie is writing a reply");
   expect(shown([list, { kind: "text", text: "Try this." }], "streaming")).not.toContain("is writing");
   expect(shown([list], "done")).not.toContain("is writing");
+});
+
+describe("a slow reply", () => {
+  type Genie = Extract<Message, { role: "genie" }>;
+  const text: Part = { kind: "text", text: "Try this." };
+  const host = document.createElement("div");
+  let root: Root;
+  const show = (over: Partial<Genie> = {}) =>
+    act(() => root.render(<GenieTurn message={{ role: "genie", id: "g", steps: [], parts: [], status: "streaming", ...over }} />));
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("says something at once, again after 10 seconds, and offers a way out after 30", () => {
+    show();
+    expect(host.textContent).toContain("Genie is thinking");
+    wait(9_000);
+    show({ parts: [list] }); // food arriving doesn't restart the clock: the user is still waiting for an answer
+    expect(host.textContent).toContain("Genie is writing a reply");
+    wait(1_000);
+    expect(host.textContent).toContain("Still working on it");
+    expect(host.querySelector("a")).toBeNull();
+    wait(20_000);
+    expect(host.textContent).toContain("much slower than usual");
+    expect(host.querySelector("a")?.getAttribute("href")).toBe("/browse");
+  });
+
+  it("goes away when the words arrive, and returns only if they stall", () => {
+    show();
+    wait(12_000);
+    show({ parts: [text] });
+    expect(host.textContent).not.toContain("Still working");
+    wait(9_000);
+    show({ parts: [{ kind: "text", text: "Try this. Or" }] });
+    wait(9_000);
+    expect(host.textContent).not.toContain("Still working");
+    wait(1_000);
+    expect(host.textContent).toContain("Still working on it");
+  });
+
+  it("never shows once the turn has ended", () => {
+    for (const status of ["done", "stopped", "error"] as const) {
+      show();
+      wait(31_000);
+      show({ status });
+      expect(host.textContent).not.toMatch(/Still working|thinking/);
+      wait(60_000);
+      expect(host.textContent).not.toMatch(/Still working|thinking/);
+    }
+  });
 });
 
 it("follows new content only until the user's message is at the top", () => {
