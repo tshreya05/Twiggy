@@ -202,6 +202,8 @@ the total the user ticked and the server compares it with the stored one; it nev
 - **History.** Stored per conversation in the `conversations` table, owned by the user (another user
   gets 404). It keeps the model's parts unchanged, including Gemini's thought signatures, and the last
   40 entries. If the model fails mid-turn, that turn is dropped from the history and the user sees an error.
+  If the user changes their city, diet, allergies or budget mid-chat, the next message starts with an empty history
+  (and no pending preview), because the earlier results were filtered for the old profile.
 
 Consent is checked in code, not left to the prompt:
 

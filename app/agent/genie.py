@@ -131,7 +131,10 @@ How you work:
 - Search results and menus only contain dishes this user can eat. Each open restaurant comes with its
   best_dishes for your search: choose from those. Call get_menu only to see more of one
   restaurant's menu, or when none of best_dishes fits.
-- Search once. When nothing matches, the result already includes the closest options with a note: tell the
+- Every new request for food needs a search in this turn, even if they asked the same thing before: earlier
+  results go out of date, so never answer "nothing found" from memory. Never say you checked or searched unless you
+  did in this turn. (Picking or asking about a dish you just offered needs no new search.)
+- Within one turn, search once. When nothing matches, the result already includes the closest options with a note: tell the
   user their exact request wasn't found and offer those, instead of searching again. Words like "fried", "light" or
   "healthy" are not in dish names: judge from the names (pakora, vada, samosa, fries, fried rice).
 
@@ -420,6 +423,23 @@ def _profile(user: User) -> dict:
                 budget=f"{user.default_budget_inr:,}", city=user.city, address=user.address or user.city)
 
 
+def _forget_if_profile_changed(user: User, contents: list[dict], state: dict) -> tuple[list[dict], dict, str]:
+    """Search results in the history were filtered for the profile of that time. When the city, diet, allergies or
+    budget change mid-chat, drop the history (and what was offered or previewed from it), so the model has to
+    search again. A spending limit the user stated still holds. Returns (contents, state, note for the model)."""
+    now = {"city": user.city, "diet": user.diet, "allergies": sorted(user.allergens or []),
+           "budget": user.default_budget_inr}
+    before = state.get("profile")
+    state = state | {"profile": now}
+    changed = [k for k in now if before and before.get(k) != now[k]]
+    if not changed:
+        return contents, state, ""
+    for k in ("preview", "offered"):
+        state.pop(k, None)
+    return [], state, (f"\n\nThe user has just changed their profile ({', '.join(changed)}). Everything found earlier in "
+                       "this chat was for the old profile and has been removed. If they refer to it, search again.")
+
+
 def _trim(contents: list[dict]) -> list[dict]:
     """Keep recent history, starting at a real user message (never at a function response)."""
     if len(contents) <= MAX_HISTORY:
@@ -444,7 +464,9 @@ def load(user_id: str, conversation_id: str | None) -> tuple[str, list[dict], di
             conv = Conversation(user_id=user_id, contents=[], state={"turn": 0})
             db.add(conv)
             db.flush()
-        return conv.id, list(conv.contents or []), dict(conv.state or {"turn": 0}), SYSTEM.format(**_profile(user))
+        contents, state, note = _forget_if_profile_changed(user, list(conv.contents or []),
+                                                           dict(conv.state or {"turn": 0}))
+        return conv.id, contents, state, SYSTEM.format(**_profile(user)) + note
 
 
 def save(conversation_id: str, contents: list[dict], state: dict) -> None:
