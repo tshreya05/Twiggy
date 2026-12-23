@@ -44,6 +44,7 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/agent/genie.py` | Genie's loop: system prompt from the profile, tool calls, consent gates, UI events, history |
 | `app/agent/find.py` | Best dishes and closest matches added to Genie's searches (Genie only) |
 | `app/agent/gemini.py` | Streaming Gemini client (REST, function calling), behind a small `LLM` protocol |
+| `app/agent/limits.py` | Reads and enforces the spending limit in the user's own words (digits only: "three hundred" is left to the model) |
 | `app/agent/confirm.py` | Reads the user's own words: a clear yes, a stated amount, a request to cancel |
 
 ## Data model
@@ -209,6 +210,7 @@ Consent is checked in code, not left to the prompt:
 | `add_to_cart` | the user asked to order or add something, is changing their cart, or is answering about a dish shown in an earlier turn (not a question, a "no" or "show me options"). "I want something healthy" gets a suggestion and a question, not a full cart. |
 | `place_order` | a preview was shown in an **earlier** turn, nothing new has been suggested since, and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no", a question such as "ok how long will it take?", or an extra such as "yes add a coke too"). The `confirmation_id` comes from the stored preview, not from the model. |
 | `place_order` with a high-value total | the user's own message states the exact total ("Yes, place the order for ₹2,176"). Code sets `amount_confirmed`; whatever the model passes is ignored. |
+| anything over a stated limit ("under 300") | the user names the higher amount ("Yes, ₹340 is fine"), gives a new limit or drops it. Code reads the limit from the user's words, keeps it in the conversation until an order is placed, caps `max_price` in searches, and passes it to `preview_order`, whatever the model sends. |
 | `cancel_order` | the user's latest message asks to cancel. |
 
 These checks read English, Hinglish and Hindi in Devanagari, which is how voice input arrives.

@@ -88,24 +88,36 @@ def _closest(db: Session, user: User, args: dict, words: list[str], cuisine: str
     return []
 
 
-def _nothing_fits(db: Session, user: User, args: dict) -> str:
-    """Why even the closest search was empty, so the model can explain it instead of trying more searches."""
+def _nothing_fits(db: Session, user: User, args: dict) -> tuple[str, str | None]:
+    """Why even the closest search was empty, so the model can explain it instead of trying more searches.
+    Also the id of the cheapest dish over the price limit, when that is what stands in the way."""
+    cheapest_id = None
     note = "Nothing else open fits the filters either, so searching for other words will not help: tell the user."
     if args.get("max_price") is not None:
         rest = {k: args[k] for k in SEARCH_FILTERS if k != "max_price" and args.get(k) is not None}
         rows = catalog.search_restaurants(db, user, open_now_only=True, limit=50, **rest).restaurants
         if rows:
             r = min(rows, key=lambda r: r.cheapest_dish_inr)
-            note += f" The cheapest dish they can order costs ₹{r.cheapest_dish_inr}, at {r.name}."
-    return note
+            menu = catalog.get_menu(db, user, r.restaurant_id,
+                                    **{k: v for k, v in rest.items() if k in DISH_FILTERS}).dishes
+            d = min((d for d in menu if d.eta_min <= (args.get("max_eta_min") or d.eta_min)),
+                    key=lambda d: (d.price_inr, -d.rating))
+            cheapest_id = d.dish_id
+            note += (f" The cheapest dish they can order costs ₹{d.price_inr}, at {r.name}: {d.name} (dish_id {d.dish_id}, "
+                     f"about {d.eta_min} min). It is over their price limit: offer it by name and price, and ask them to "
+                     f"reply 'Yes, ₹{d.price_inr} is fine'. After that reply, call add_to_cart with this dish_id; no "
+                     f"search is needed.")
+    return note, cheapest_id
 
 
 def extras(db: Session, user: User, args: dict, result: dict) -> dict:
-    """{"dishes": {restaurant_id: [MenuDish]}, "etas": {dish_id: minutes}, "closest": [restaurant], "note": str} for a search result."""
+    """{"dishes": {restaurant_id: [MenuDish]}, "etas": {dish_id: minutes}, "closest": [restaurant], "note": str,
+    "cheapest_id": a dish over the price limit that the note offers, or None} for a search result."""
     asked = " ".join(str(args[k]) for k in ("query", "cuisine") if args.get(k))
     words = _words(asked)
     rows = [RestaurantSummary(**r) for r in result["restaurants"]]
     open_rows, closest, note = [r for r in rows if r.is_open], [], ""
+    cheapest_id = None
     if not rows and _already_enforced(user, words):
         closest = _closest(db, user, args, [], None)
         note = ("Dish names don't say this, but everything in `closest` already fits the user's diet and allergies: "
@@ -115,12 +127,16 @@ def extras(db: Session, user: User, args: dict, result: dict) -> dict:
         what = f'"{asked}"' if asked else "these filters"
         note = (f"{rows[0].name if len(rows) == 1 else 'Every match'} is closed now. " if rows
                 else f"Nothing this user can order matches {what}. ")
-        note += ("`closest` lists the nearest open alternatives: they are not what was asked for, so say that. "
-                 "Searching again will not find more." if closest else _nothing_fits(db, user, args))
+        if not closest:
+            more, cheapest_id = _nothing_fits(db, user, args)
+            note += more
+        else:
+            note += ("`closest` lists the nearest open alternatives: they are not what was asked for, so say that. "
+                     "Searching again will not find more.")
     show = open_rows or closest
     # One query for every menu below; the session hands get_menu these same objects.
     _menus = db.scalars(select(Restaurant).where(Restaurant.id.in_([r.restaurant_id for r in show]))
                         .options(selectinload(Restaurant.dishes))).all()
     dishes = {r.restaurant_id: best_dishes(db, user, r, args, words) for r in show}
     return {"dishes": dishes, "etas": {i: eta for rid in dishes for i, eta in dish_etas(db, user, rid).items()},
-            "closest": closest, "note": note}
+            "closest": closest, "note": note, "cheapest_id": cheapest_id}

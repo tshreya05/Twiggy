@@ -13,6 +13,7 @@ What the model cannot do, whatever it is told (by the user or by injected restau
   states the exact total;
 - add a dish unless the user asked for something to be ordered or added, is changing their cart, or is
   answering about a dish they were shown in an earlier turn;
+- go over a spending limit the user stated ("under 300"), until the user names the higher amount;
 - cancel an order unless the user's latest message asks to cancel.
 All the commerce rules (diet, allergens, closed restaurants, budgets, the single-use confirmation)
 are enforced again by the tools themselves.
@@ -33,7 +34,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import select
 
-from app.agent import find
+from app.agent import find, limits
 from app.agent.confirm import (
     asks_to_add,
     asks_to_cancel,
@@ -112,7 +113,8 @@ How you work:
   short clarifying question instead of guessing.
 - When the user gives a spending limit ("under 300"), respect it for the whole cart: always pass it
   as max_price when you search, and as
-  max_total_inr (to add_to_cart with preview=true, or to preview_order). "Arrives in 30 minutes" means max_eta_min=30.
+  max_total_inr (to add_to_cart with preview=true, or to preview_order). Code enforces it too. If nothing fits,
+  say what the cheapest option costs and that it is over their limit; they must name that amount to go ahead. "Arrives in 30 minutes" means max_eta_min=30.
 - Prefer one good suggestion (or two or three short options) over long lists. Pick open restaurants.
 - "The usual", "same as last time", "reorder my X order": call past_orders first, never guess. For the usual,
   take the first most_ordered dish with can_order_now true; for a reorder, take that order's items from
@@ -347,9 +349,33 @@ def gate(name: str, args: dict, state: dict, message: str) -> tuple[dict, str | 
                 return args, (f"GATE: this order needs the user to confirm the exact amount {total}. Ask them to "
                               f"reply 'Yes, place the order for {total}'.")
             args["amount_confirmed"] = True
+        limit = state.get("limit")
+        if limit is not None and p["total_inr"] > limit and not limits.names_amount(message, p["total_inr"]):
+            return args, over_limit(p["total_inr"], limit)
     if name == "cancel_order" and not asks_to_cancel(message):
         return args, "GATE: only cancel an order when the user asks to cancel it."
     return args, None
+
+
+def over_limit(total: int, limit: int) -> str:
+    return (f"GATE: this would come to ₹{total:,}, over the ₹{limit:,} the user asked for, so nothing was done. Do not "
+            f"try again this turn. Tell them the total is over their limit, and offer something cheaper if there is "
+            f"any, or ask them to reply 'Yes, ₹{total:,} is fine'. When replacing a dish, remove the old one in the same step.")
+
+
+def _limit_problem(user_id: str, adds: list[dict], state: dict, message: str) -> str | None:
+    """A refusal when these add_to_cart calls would take the cart over the user's stated limit."""
+    limit = state.get("limit")
+    if limit is None:
+        return None
+    with session_scope() as db:
+        now, after = limits.totals(db, db.get(User, user_id), adds)
+    if after <= limit or after <= now:
+        return None
+    if limits.names_amount(message, after):
+        state["limit"] = after
+        return None
+    return over_limit(after, limit)
 
 
 async def may_add(user_id: str, args: dict, state: dict, message: str) -> str | None:
@@ -382,6 +408,8 @@ def remember(name: str, result: dict, state: dict) -> None:
         # A changed cart or a placed order makes the old preview useless. After new suggestions, "yes" is about
         # those, so it must not place the older order: that needs a fresh preview.
         state.pop("preview", None)
+        if name == "place_order":
+            state.pop("limit", None)  # it was for that order
 
 
 # ---------------------------------------------------------------- conversation storage
@@ -433,6 +461,13 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
     yield "conversation", {"conversation_id": conversation_id}
 
     state["turn"] = state.get("turn", 0) + 1
+    said_limit = limits.stated_limit(message)
+    if said_limit is not None:
+        state["limit"] = said_limit
+    elif limits.drops_limit(message):
+        state.pop("limit", None)
+    elif state.get("limit") is not None:  # "yes, ₹184 is fine" raises it, so searches show that dish again
+        state["limit"] = max(state["limit"], limits.accepted_amount(message) or 0)
     turn_start = len(contents)
     contents.append({"role": "user", "parts": [{"text": message}]})
     tools = await tool_declarations()
@@ -480,6 +515,8 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                 break
             responses = []
             want_preview, adds_ok, limit = False, True, None
+            adds = [dict(c.get("args") or {}) for c in calls if c.get("name") == "add_to_cart"]
+            too_much = await anyio.to_thread.run_sync(_limit_problem, user_id, adds, state, message) if adds else None
             for fc in calls:
                 call_seq += 1
                 call_id = fc.get("id") or f"call_{state['turn']}_{call_seq}"
@@ -489,9 +526,16 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                 if name == "add_to_cart":
                     want_preview = bool(args.pop("preview", False)) or want_preview
                     limit = args.pop("max_total_inr", None) or limit
+                cap = state.get("limit")
+                if cap is not None and name in ("search_restaurants", "get_menu"):
+                    args["max_price"] = min(args.get("max_price") or cap, cap)
+                if cap is not None and name == "preview_order":
+                    args["max_total_inr"] = cap
                 args, refusal = gate(name, args, state, message)
                 if name == "add_to_cart" and refusal is None:
                     refusal = await may_add(user_id, args, state, message)
+                    if refusal is None and args.get("quantity") != 0:
+                        refusal = too_much
                 if name == "search_restaurants" and empty_searches >= MAX_EMPTY_SEARCHES:
                     refusal = ("ENOUGH_SEARCHES: two searches already found no match. Tell the user it isn't available "
                                "and offer the closest options you were given.")
@@ -518,6 +562,8 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                                         "dishes": [d.model_dump() for d in ds]}
                                   for rid, ds in extra["dishes"].items() if ds}
                         shown += dish_ids(list(found.values()))
+                        if extra.get("cheapest_id"):  # offered by name in the note, so the user can pick it
+                            shown.append(extra["cheapest_id"])
                     elif name == "get_menu" and result["dishes"]:
                         found.pop(result["restaurant_id"], None)  # its own card follows
                     elif name == "add_to_cart":
@@ -538,6 +584,11 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                         if ok_cart:
                             yield "cart", cart
                     payload = {"result": for_model(name, result, extra)}
+                    if cap is not None and name in ("search_restaurants", "get_menu") \
+                            and not (result.get("restaurants") or result.get("dishes")):
+                        payload["limit_note"] = (
+                            f"Only dishes up to ₹{cap:,}, the user's own limit, are shown. Empty does not mean closed: "
+                            f"dishes may cost more. To go higher, ask them to name the amount, e.g. 'Yes, ₹184 is fine'.")
                 else:
                     yield "tool_end", {"call_id": call_id, "ok": False, "duration_ms": ms, "error": result}
                     payload = {"error": result}
@@ -548,6 +599,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
             if want_preview and adds_ok and not any(c.get("name") == "preview_order" for c in calls):
                 # Asked for by add_to_cart(preview=true): the ordinary preview_order, once everything is added.
                 call_seq += 1
+                limit = state.get("limit", limit)  # the user's own words win over what the model passed
                 call_id, args = f"call_{state['turn']}_{call_seq}", {} if limit is None else {"max_total_inr": limit}
                 yield "tool_start", {"call_id": call_id, "name": "preview_order", "args": args}
                 usage["tool_calls"] += 1

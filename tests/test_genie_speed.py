@@ -44,7 +44,7 @@ def test_place_in_the_same_step_as_an_add_with_preview_is_refused(client, chat, 
 def test_no_preview_when_an_add_is_refused_or_the_limit_is_passed(client, chat, make_token):
     t = make_token(diet="veg", allergens=[], city="Pune", budget=500)
     llm = FakeLLM([call("add_to_cart", dish_id="D2208", preview=True, max_total_inr=100)], [text("Too much.")])
-    events, _ = chat(t, "order one, under 100", llm)
+    events, _ = chat(t, "order one, I have a hundred rupees", llm)  # spelled out: only the model caught the limit
     assert "preview_ready" not in names(events) and "error" in reply(llm)[0]["preview"]
     llm = FakeLLM([call("add_to_cart", dish_id="D2208", mode="set", preview=True),
                    call("add_to_cart", dish_id="D9999", preview=True)], [text("One is missing.")])

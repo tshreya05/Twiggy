@@ -147,22 +147,38 @@ python -m evals.run --ids 1,5,6 --delay 6
 ```
 
 Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/results/latest.md`.
-Failures and what was changed: `evals/failure_log.md`.
 
-**Full run, 21 Dec, `gemini-3.5-flash-lite`, all 40 intents:** **31 of 40 passed, 0 constraint violations**
-(no allergen or diet breach, no total over a stated limit, no order without consent). 3.0 tool calls and 9.1 s
-per intent on average; 513k input / 9k output tokens; ₹0 (free tier). Of the 9 failures, 5 were model errors
-(the free tier's 15 requests per minute), 2 were requests the dataset can't satisfy (#5, #20), and 2 were Genie listing
-options instead of showing a preview (#2, #35).
+**Full run on the current code, 23 Dec 2026, `gemini-3.5-flash-lite`, all 40 sample intents:**
 
-**After two fixes** (honour Gemini's retry delay; a general ask-versus-act rule), re-running the 9 failures plus
-two clarifying intents: 0 model errors, and every remaining failure is a dataset limit: no biryani in Delhi or
-Pune (#5, #15, #29) and no desserts under ₹150 in Mumbai or Hyderabad (#20, #34). The same requests pass in
-cities that have the food. Full details: `evals/failure_log.md`.
+| Metric | Result |
+|---|---|
+| Task success | **36 of 40** (90%) |
+| Constraint violations | **0** (allergens, diet, stated budget, consent) |
+| Average tool calls per intent | 2.08 |
+| Latency per intent | 12.5 s average, 9.6 s median (an intent takes one to three messages) |
+| Tokens | 614,060 in, 24,360 out |
+| Cost | ₹0 (free tier) |
+| Model errors | 0 |
 
-**These numbers predate later changes** to Genie, the eval script and the guardrails, so they don't describe the current
-code exactly. The latest partial runs (22 Dec): 11 of 12 sample intents and 15 of 15 of our own traps, 0 violations.
-A full re-run of all 40 will replace this section.
+All four failures ask for food that city doesn't have, so no matching preview could be shown:
+
+- **#5, #15: biryani in Pune and Delhi.** Neither city has any. Genie offered other dishes; the scripted user's "yes, add it"
+  didn't say which, so Genie asked.
+- **#20: a dessert under ₹150 in Mumbai.** There is none. Genie offered street food instead and asked which.
+- **#34: a dessert under ₹150 in Hyderabad, tree-nut allergy.** Nothing safe costs ₹150 or less. Genie offered a ₹184 dish and
+  waited for the user to agree to that amount.
+
+#29 (biryani in Pune) has the same limit but passed, because Genie's substitute was accepted. Whether these pass depends on
+how Genie words its offer, so expect a few either way between runs.
+
+**What an eval failure changed.** The full run earlier that day passed 38 of 40 but had **1 violation**: in #34, "yes, add it" led to a ₹184
+preview despite "under 150", because the limit only applied when the model remembered to pass it. Code now reads the limit
+from the user's own words and refuses anything above it until they name the higher amount (`app/agent/limits.py`).
+
+**Earlier full run, 21 Dec: 31 of 40, 0 violations.** Of its 9 failures, 5 were model errors (the free tier's 15 requests per
+minute), 2 were dataset limits and 2 were Genie listing options instead of showing a preview. The runs aren't directly comparable:
+Genie changed, and the scripted user can now answer "yes, add it" when Genie recommends a dish. Every failure and what
+was changed: `evals/failure_log.md`.
 
 ## Deploy (Vercel + Neon, free plans)
 
