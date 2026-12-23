@@ -9,12 +9,13 @@ Going over the budget is not rejected here: it shows as a `budget` violation on 
 preview_order (Day 3) refuses to issue a confirmation while it stands.
 """
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Cart, CartItem, Dish, Restaurant, User
 from app.schemas.tools import AddToCartOutput, CartLine, CartView, Violation
 from app.services import geo
+from app.services.allergens import unchecked_warning
 from app.services.errors import NotFound, TwiggyError
 from app.services.guardrails import dish_violations
 
@@ -28,6 +29,13 @@ def get_cart(db: Session, user: User) -> Cart:
         db.add(cart)
         db.flush()
     return cart
+
+
+def lock_cart(db: Session, user: User) -> None:
+    """Make other place_order calls on this cart wait until this transaction ends. Call it before reading the cart,
+    so what is read afterwards is up to date. A no-op UPDATE rather than SELECT ... FOR UPDATE, which SQLite ignores."""
+    db.execute(update(Cart).where(Cart.user_id == user.id).values(restaurant_id=Cart.restaurant_id)
+               .execution_options(synchronize_session=False))
 
 
 def clear_cart(db: Session, user: User) -> None:
@@ -136,4 +144,4 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1, mode: 
     msg = f"{dish.name} is in your cart ({target})."
     if any(x.kind == "budget" for x in view.violations):
         msg += f" Note: the cart is now over your ₹{user.default_budget_inr:,} budget."
-    return AddToCartOutput(message=msg, cart=view)
+    return AddToCartOutput(message=msg + unchecked_warning(user.allergens), cart=view)

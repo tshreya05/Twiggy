@@ -4,6 +4,8 @@ The gate (all enforced here, on the server; the model cannot skip it):
 - preview_order validates the cart and issues a random confirmation_id bound to the user, a SHA-256
   of the exact cart (restaurant, dish ids, quantities, prices) and a 5-minute expiry;
 - place_order accepts it once: unknown / other user's / expired / used / cart changed are refused;
+- one cart makes one order: placing locks the cart first, so several confirmations for the same cart,
+  used at the same moment, can't each place it;
 - a total above ₹2,000, or above the user's profile budget, also needs amount_confirmed=true;
 - the delivery address always comes from the user's profile, never from a tool argument.
 
@@ -31,7 +33,8 @@ from app.schemas.tools import (
     PreviewOrderOutput,
     TrackOrderOutput,
 )
-from app.services.cart import cart_eta, cart_view, get_cart
+from app.services.allergens import unchecked_warning
+from app.services.cart import cart_eta, cart_view, get_cart, lock_cart
 from app.services.errors import NotFound, TwiggyError
 
 FLOW = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
@@ -96,13 +99,14 @@ def preview_order(db: Session, user: User, max_total_inr: int | None = None) -> 
     return PreviewOrderOutput(
         confirmation_id=conf.id, expires_at=_aware(conf.expires_at), cart=view, total_inr=total,
         delivery_address=user.address, eta_min=view.eta_min or 0,
-        requires_extra_confirmation=bool(reasons), over_budget=over_budget, message=msg,
+        requires_extra_confirmation=bool(reasons), over_budget=over_budget, message=msg + unchecked_warning(user.allergens),
     )
 
 
 # ---------------------------------------------------------------- place
 
 def place_order(db: Session, user: User, confirmation_id: str, amount_confirmed: bool = False) -> PlaceOrderOutput:
+    lock_cart(db, user)
     conf = db.scalar(select(Confirmation).where(Confirmation.id == confirmation_id,
                                                 Confirmation.user_id == user.id))
     if conf is None:  # unknown, or someone else's: same answer

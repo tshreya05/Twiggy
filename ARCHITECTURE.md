@@ -103,7 +103,10 @@ ETA = 15 + 6 + 5 = **26 min**.
 
 - **Allergens** — dish allergens and user allergens are mapped to one vocabulary
   (the dataset's `dairy, gluten, soy, peanut, tree_nut, egg, shellfish`; synonyms such as "groundnut",
-  "cashew", "milk" and "prawns" are mapped). A user who says just `nuts` is blocked from both `peanut` and `tree_nut`.
+  "cashew nuts", "milk" and "prawns" are mapped; "seafood" means fish and shellfish; just `nuts`
+  means both `peanut` and `tree_nut`). The dataset doesn't label
+  fish, so `fish` is read from the dish name. An allergy with no data at all ("sesame") can't be blocked: the cart
+  message, the preview and Genie's prompt all say so, instead of staying silent.
 - **Diet**
   - `veg`: veg_type `veg` and no egg allergen
   - `eggetarian`: no meat or fish; egg allowed
@@ -156,7 +159,9 @@ can skip it.
    a confirmation that needs the amount confirmed when `amount_confirmed` is false. A refusal for the
    amount does not use up the confirmation.
 3. Single use is atomic: `UPDATE … SET used_at = now WHERE id = ? AND used_at IS NULL` must change exactly
-   one row, and `orders.confirmation_id` is unique, so two concurrent calls can't both place an order.
+   one row, and `orders.confirmation_id` is unique, so two concurrent calls can't both place an order. One cart
+   can have several valid confirmations, so `place_order` also locks the cart row before reading it: the first call
+   empties the cart and the others get `CART_CHANGED`.
 4. The order snapshots the items, total and ETA, copies the delivery address from the user's profile
    (never from a tool argument), and empties the cart.
 

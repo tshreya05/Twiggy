@@ -15,8 +15,8 @@ const DIETS: { value: Diet; label: string; hint: string }[] = [
   { value: "nonveg", label: "Non-vegetarian", hint: "Meat, fish and egg are fine" },
 ];
 
-// The dataset's allergen names. "tree_nut" is shown as "tree nut".
-const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "egg", "soy", "shellfish"] as const;
+// The dataset's allergen names, plus fish, which the server reads from dish names. "tree_nut" is shown as "tree nut".
+const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "egg", "soy", "shellfish", "fish"] as const;
 const BUDGET_PICKS = [300, 500, 1000];
 
 const pretty = (allergen: string) => allergen.replace("_", " ");

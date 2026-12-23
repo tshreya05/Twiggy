@@ -47,6 +47,7 @@ from app.db.models import Conversation, User
 from app.db.session import session_scope
 from app.mcp.server import mcp
 from app.services import history
+from app.services.allergens import unchecked_warning
 from app.services.errors import NotFound
 
 log = logging.getLogger("twiggy.genie")
@@ -387,7 +388,7 @@ def remember(name: str, result: dict, state: dict) -> None:
 
 def _profile(user: User) -> dict:
     return dict(today=datetime.now(IST).strftime("%A %d %B %Y, %H:%M"), name=user.name or "the user",
-                diet=DIET_LABEL.get(user.diet, user.diet), allergies=", ".join(user.allergens or []) or "none",
+                diet=DIET_LABEL.get(user.diet, user.diet), allergies=(", ".join(user.allergens or []) or "none") + unchecked_warning(user.allergens),
                 budget=f"{user.default_budget_inr:,}", city=user.city, address=user.address or user.city)
 
 

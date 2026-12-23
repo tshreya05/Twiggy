@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.models import Dish, Restaurant, User
 from app.schemas.tools import GetMenuOutput, MenuDish, RestaurantSummary, SearchRestaurantsOutput
 from app.services import geo
+from app.services.allergens import dish_allergens
 from app.services.errors import NotFound
 from app.services.guardrails import contains_egg, dish_violations
 
@@ -98,7 +99,7 @@ def get_menu(db: Session, user: User, restaurant_id: str, *, veg_only: bool = Fa
             continue
         dishes.append(MenuDish(
             dish_id=d.id, name=d.name, cuisine=d.cuisine, veg_type=d.veg_type, veg=d.veg, jain_friendly=d.jain_friendly,
-            contains_egg=contains_egg(d), spice_level=d.spice_level, allergens=list(d.allergens or []),
+            contains_egg=contains_egg(d), spice_level=d.spice_level, allergens=dish_allergens(d),
             price_inr=d.price_inr, prep_time_min=d.prep_time_min, rating=d.rating,
             safe_for_user=not v, blocked_reasons=[m for _, m in v],
         ))
