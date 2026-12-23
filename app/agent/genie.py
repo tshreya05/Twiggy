@@ -44,10 +44,11 @@ from app.agent.confirm import (
     parse_amount,
 )
 from app.agent.gemini import LLM, LLMError
-from app.db.models import Conversation, User
+from app.db.models import Conversation, Person, User
 from app.db.session import session_scope
 from app.mcp.server import mcp
-from app.services import history
+from app.schemas.tools import OrderView
+from app.services import history, people
 from app.services.allergens import unchecked_warning
 from app.services.errors import NotFound
 
@@ -255,6 +256,22 @@ def dish_card(restaurant_id: str, found: dict[str, dict]) -> list[Event]:
     return [("dishes", hit)] if hit else []
 
 
+def _for_web(user_id: str, name: str, result: dict) -> dict:
+    """The tool's result plus what only the web app shows: who it is for, and where an order went."""
+    from app.api.orders import web_order
+    with session_scope() as db:
+        if name == "preview_order":
+            p = people.active(db, db.get(User, user_id))
+            return result | {"ordering_for": p.name if p else None}
+        return result | {"order": web_order(db, OrderView(**result["order"])).model_dump(mode="json")}
+
+
+async def ui_result(user_id: str, name: str, result: dict) -> dict:
+    if name in ("preview_order", "place_order", "track_order", "cancel_order"):
+        return await anyio.to_thread.run_sync(_for_web, user_id, name, result)
+    return result
+
+
 def ui_events(name: str, result: dict) -> list[Event]:
     """Cards for the web app, from a successful tool result."""
     if name == "search_restaurants":
@@ -423,15 +440,23 @@ def _profile(user: User) -> dict:
                 budget=f"{user.default_budget_inr:,}", city=user.city, address=user.address or user.city)
 
 
-def _forget_if_profile_changed(user: User, contents: list[dict], state: dict) -> tuple[list[dict], dict, str]:
+def _ordering_for(person: Person | None) -> str:
+    if person is None:
+        return ""
+    return (f"\n\nThe user is ordering for someone else: {person.name}. The profile above is {person.name}'s, not the "
+            f"user's own, and past_orders lists only orders made for {person.name}. When you show a preview, say it is "
+            f"for {person.name}. To order for another person, or for themselves, the user switches at the top of the app.")
+
+
+def _forget_if_profile_changed(user: User, person_id: str, contents: list[dict], state: dict) -> tuple[list[dict], dict, str]:
     """Search results in the history were filtered for the profile of that time. When the city, diet, allergies or
     budget change mid-chat, drop the history (and what was offered or previewed from it), so the model has to
     search again. A spending limit the user stated still holds. Returns (contents, state, note for the model)."""
-    now = {"city": user.city, "diet": user.diet, "allergies": sorted(user.allergens or []),
+    now = {"person": person_id, "city": user.city, "diet": user.diet, "allergies": sorted(user.allergens or []),
            "budget": user.default_budget_inr}
     before = state.get("profile")
     state = state | {"profile": now}
-    changed = [k for k in now if before and before.get(k) != now[k]]
+    changed = [k for k in now if before and before.get(k, now[k]) != now[k]]
     if not changed:
         return contents, state, ""
     for k in ("preview", "offered"):
@@ -464,9 +489,10 @@ def load(user_id: str, conversation_id: str | None) -> tuple[str, list[dict], di
             conv = Conversation(user_id=user_id, contents=[], state={"turn": 0})
             db.add(conv)
             db.flush()
-        contents, state, note = _forget_if_profile_changed(user, list(conv.contents or []),
+        person = people.active(db, user)
+        contents, state, note = _forget_if_profile_changed(user, person.id if person else people.ME, list(conv.contents or []),
                                                            dict(conv.state or {"turn": 0}))
-        return conv.id, contents, state, SYSTEM.format(**_profile(user)) + note
+        return conv.id, contents, state, SYSTEM.format(**_profile(user)) + _ordering_for(person) + note
 
 
 def save(conversation_id: str, contents: list[dict], state: dict) -> None:
@@ -595,7 +621,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                         extra = await anyio.to_thread.run_sync(_menu_etas, user_id, result["restaurant_id"])
                     if name in ("get_menu", "past_orders"):
                         shown += dish_ids(result)
-                    for ev in ui_events(name, result):
+                    for ev in ui_events(name, await ui_result(user_id, name, result)):
                         yield ev
                     if name == "search_restaurants":  # every restaurant listed comes with a few of its dishes
                         for r in result["restaurants"]:
@@ -632,7 +658,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                                    "result" if ok else "error": result}
                 if ok:
                     remember("preview_order", result, state)
-                    for ev in ui_events("preview_order", result):
+                    for ev in ui_events("preview_order", await ui_result(user_id, "preview_order", result)):
                         yield ev
                 last_add = next(r["functionResponse"] for r in reversed(responses)
                                 if r["functionResponse"]["name"] == "add_to_cart")

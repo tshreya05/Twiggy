@@ -293,6 +293,9 @@ export function placeOrder(): { order: OrderView } | null {
     eta_min: cart.eta_min ?? 30,
     placed_at: new Date().toISOString(),
     cancelled_at: null,
+    delivery_address: state.profile.address,
+    person_id: state.profile.person_id ?? "me",
+    ordered_for: state.profile.ordering_for ?? null,
   };
   state.orders.push(stored);
   state.cart = { restaurant_id: null, lines: [], lastChanged: null };
@@ -313,6 +316,7 @@ export function makePreview(): PreviewOrder | null {
     cart,
     total_inr: total,
     delivery_address: state.profile.address,
+    ordering_for: state.profile.ordering_for ?? null,
     eta_min: cart.eta_min ?? 30,
     requires_extra_confirmation: total > HIGH_VALUE_INR,
     message: `Order from ${cart.restaurant_name ?? "the restaurant"} for ${formatINR(total)}.`,

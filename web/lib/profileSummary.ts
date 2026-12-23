@@ -19,9 +19,14 @@ export function profileSummary(p: Profile): string {
   return parts.filter((s) => s.length > 0).join(" \u00B7 ");
 }
 
+/** How many dishes are in the cart, counting quantities. */
+export function cartCount(c: CartView | null): number {
+  return c ? c.items.reduce((sum, l) => sum + l.quantity, 0) : 0;
+}
+
 /** "Cart | Rs 410 | 2 items" or "Cart | empty", joined by a middle dot. */
 export function cartSummary(c: CartView | null): string {
-  const q = c ? c.items.reduce((sum, l) => sum + l.quantity, 0) : 0;
+  const q = cartCount(c);
   if (!c || q === 0) return "Cart \u00B7 empty";
   return `Cart \u00B7 ${formatINR(c.total_inr)} \u00B7 ${q} ${q === 1 ? "item" : "items"}`;
 }

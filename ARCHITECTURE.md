@@ -40,6 +40,7 @@ holds no business rules; it resolves the user from the token and calls a service
 | `app/schemas/tools.py` | Typed output schemas of the 8 MCP tools |
 | `app/mcp/server.py` | MCP tools, typed inputs, bearer auth |
 | `app/api/` | REST routes: `eval.py` (`/api/eval/token`), `account.py` (auth, `/api/me`), `restaurants.py` (search and menus for the Browse page), `cart.py`, `orders.py` (incl. SSE), `chat.py` (Genie, SSE) |
+| `app/services/people.py` | Who the account is ordering for: add, switch, remove |
 | `app/services/history.py` | A user's own past orders, for "the usual" and reorders (Genie only) |
 | `app/agent/genie.py` | Genie's loop: system prompt from the profile, tool calls, consent gates, UI events, history |
 | `app/agent/find.py` | Best dishes and closest matches added to Genie's searches (Genie only) |
@@ -60,6 +61,9 @@ holds no business rules; it resolves the user from the token and calls a service
   not in chat history.
 - **confirmations** — id, user_id, cart_hash, total, high_value flag, expires_at, used_at.
 - **orders** (item snapshot, total, ETA, status) + **order_events** (status history).
+- **people** — who the account orders for: name, city, address, diet, allergens, budget, `is_me`, `is_active`. Empty
+  until someone else is added.
+- **order_people** — who an order was for, when not the account holder. The name is a copy, so it survives removal.
 
 Per-user isolation: tools never take a user id. The user comes from the bearer token, and every
 cart/order query filters by it. Someone else's order id returns "not found", so nothing leaks.
@@ -202,7 +206,7 @@ the total the user ticked and the server compares it with the stored one; it nev
 - **History.** Stored per conversation in the `conversations` table, owned by the user (another user
   gets 404). It keeps the model's parts unchanged, including Gemini's thought signatures, and the last
   40 entries. If the model fails mid-turn, that turn is dropped from the history and the user sees an error.
-  If the user changes their city, diet, allergies or budget mid-chat, the next message starts with an empty history
+  If the user switches person, or changes their city, diet, allergies or budget mid-chat, the next message starts with an empty history
   (and no pending preview), because the earlier results were filtered for the old profile.
 
 Consent is checked in code, not left to the prompt:
@@ -228,6 +232,21 @@ prompt tells the model they are data.
 **Model.** `GEMINI_MODEL`, default `gemini-3.5-flash-lite` (fast, with a usable free quota). The client
 retries on 429 and 5xx. Small models sometimes start a reply with a stray fragment line (e.g. "Status: OK"),
 so the first line is held back and dropped if it is a lone fragment.
+
+## Ordering for someone else
+
+An account can order for other people, each with their own address, diet, allergies and budget
+(`app/services/people.py`, `/api/people`). Changing the city or address in the web app asks "Have you moved, or are
+you ordering for someone else?".
+
+- **One source for the rules.** The active person's details are copied to the `users` row, which every rule already
+  reads. The guardrails, search, preview, Genie and the 8 MCP tools apply to that person without any change, and the
+  tools' inputs and outputs stay the same.
+- **Nothing is assumed.** All details are required, including the allergy answer; "No allergies" must be chosen.
+- **No mix-ups.** Switching empties the cart. A confirmation covers the person and the address as well as the cart, so
+  a preview made for one person can't place an order for another. Saving a profile form that was opened for someone
+  else is refused (`PROFILE_SWITCHED`). The web app shows the name in the header, on previews and on receipts.
+- **Separate memory.** Each person has their own chat in the web app and their own "usual".
 
 ## Order progress (simulated)
 

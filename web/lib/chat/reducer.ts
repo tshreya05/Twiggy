@@ -39,6 +39,8 @@ export type Action =
   | { type: "USER_SENT"; id: string; genieId: string; text: string }
   | { type: "STREAM_EVENT"; event: ChatEvent }
   | { type: "RESET" }
+  /** Shows another chat: the one kept for the person now being ordered for. */
+  | { type: "LOAD"; chat: ChatState }
   | { type: "TURN_FINISHED"; reason: "done" | "stopped" | "error"; error?: string };
 
 export const initialChatState: ChatState = { conversationId: null, messages: [], streaming: false };
@@ -60,6 +62,9 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
     case "RESET":
       return initialChatState;
+
+    case "LOAD":
+      return action.chat;
 
     case "USER_SENT":
       return {

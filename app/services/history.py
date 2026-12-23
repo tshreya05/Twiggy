@@ -10,7 +10,8 @@ from datetime import timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Dish, Order, Restaurant, User
+from app.db.models import Dish, Order, OrderPerson, Restaurant, User
+from app.services import people
 from app.services.guardrails import dish_violations
 
 LOOK_BACK = 50  # orders
@@ -32,8 +33,11 @@ def _problem(user: User, dish: Dish | None, restaurant: Restaurant | None) -> st
 
 
 def past_orders(db: Session, user: User, favourites: int = 3, recent: int = 3) -> dict:
-    """The user's most-ordered dishes (ties: the most recent first) and latest orders. Cancelled ones don't count."""
-    orders = list(db.scalars(select(Order).where(Order.user_id == user.id, Order.status != "CANCELLED")
+    """The most-ordered dishes of the person being ordered for (ties: the most recent first) and latest orders. Cancelled ones don't count."""
+    who = people.active_id(db, user)  # each person has their own usual
+    theirs = (OrderPerson.order_id.is_(None) if who == people.ME else OrderPerson.person_id == who)
+    orders = list(db.scalars(select(Order).outerjoin(OrderPerson, OrderPerson.order_id == Order.id)
+                             .where(Order.user_id == user.id, Order.status != "CANCELLED", theirs)
                              .order_by(Order.created_at.desc()).limit(LOOK_BACK)))
     ids = {line["dish_id"] for o in orders for line in o.items}
     dishes = {d.id: d for d in db.scalars(select(Dish).where(Dish.id.in_(ids)))} if ids else {}

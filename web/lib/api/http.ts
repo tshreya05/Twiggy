@@ -5,7 +5,7 @@ import type {
 import { parseSSE } from "../sse/parse";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, PreviewOrder, Profile, RestaurantSummary } from "./types";
+import type { CartView, NewPerson, OrderView, PersonSummary, PreviewOrder, Profile, RestaurantSummary } from "./types";
 
 function baseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
@@ -98,6 +98,18 @@ export class HttpApi implements ApiClient {
   }
   updateMe(profile: Profile) {
     return request<Profile>("PUT", "/api/me", profile);
+  }
+  listPeople() {
+    return request<PersonSummary[]>("GET", "/api/people");
+  }
+  addPerson(person: NewPerson) {
+    return request<Profile>("POST", "/api/people", person);
+  }
+  selectPerson(personId: string) {
+    return request<Profile>("POST", `/api/people/${encodeURIComponent(personId)}/select`);
+  }
+  removePerson(personId: string) {
+    return request<Profile>("DELETE", `/api/people/${encodeURIComponent(personId)}`);
   }
   searchRestaurants(filters: BrowseFilters) {
     return request<{ restaurants: RestaurantSummary[]; total_matches: number }>("GET", `/api/restaurants${queryString(filters)}`);

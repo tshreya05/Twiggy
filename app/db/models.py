@@ -46,6 +46,25 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Person(Base):
+    """Someone the account orders for (see services/people.py). The active one's details are also on the User row."""
+
+    __tablename__ = "people"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    is_me: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    city: Mapped[str] = mapped_column(String(80))
+    address: Mapped[str | None] = mapped_column(String(500))
+    diet: Mapped[str] = mapped_column(String(16))
+    allergens: Mapped[list[str]] = mapped_column(JSON, default=list)
+    default_budget_inr: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Restaurant(Base):
     __tablename__ = "restaurants"
 
@@ -149,6 +168,16 @@ class Order(Base):
     events: Mapped[list["OrderEvent"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderEvent.id"
     )
+
+
+class OrderPerson(Base):
+    """Who an order was for, when not the account holder. The name is a copy, so it outlives the person's row."""
+
+    __tablename__ = "order_people"
+
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    person_id: Mapped[str] = mapped_column(String(32), index=True)
+    name: Mapped[str] = mapped_column(String(60))
 
 
 class OrderEvent(Base):

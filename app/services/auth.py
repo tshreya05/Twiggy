@@ -114,7 +114,9 @@ def login(db: Session, *, email: str, password: str) -> User:
 
 
 def update_profile(db: Session, user: User, *, name: str | None, city: str, address: str | None, diet: str,
-                   allergens: list[str], budget: int) -> User:
+                   allergens: list[str], budget: int, person_id: str | None = None) -> User:
+    """Change the details of the person being ordered for. `person_id` is who the caller thinks that is."""
+    from app.services import people
     if diet not in DIETS:
         raise TwiggyError("INVALID_DIET", f"Diet must be one of {', '.join(DIETS)}.", status=422)
     if budget <= 0:
@@ -123,6 +125,11 @@ def update_profile(db: Session, user: User, *, name: str | None, city: str, addr
     centre = city_centre(city)
     if centre is None:
         raise TwiggyError("UNKNOWN_CITY", f"Twiggy does not deliver in '{city}' yet", status=422)
+    people.lock(db, user)
+    if person_id is not None and person_id != people.active_id(db, user):
+        # Another tab switched person: saving would put one person's allergies on another.
+        raise TwiggyError("PROFILE_SWITCHED", "You're now ordering for someone else, so nothing was saved. "
+                                              "Reload the page and try again.", status=409)
     if city != user.city:
         # A cart from another city can't be delivered here.
         from app.services.cart import clear_cart
@@ -135,4 +142,5 @@ def update_profile(db: Session, user: User, *, name: str | None, city: str, addr
     user.allergens = canonical_list(allergens)
     user.default_budget_inr = budget
     db.flush()
+    people.save_active(db, user)
     return user

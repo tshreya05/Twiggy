@@ -11,7 +11,7 @@ import {
 
 export interface OrderReceiptProps {
   order: OrderView;
-  /** Profile address, or the city when there is no address. */
+  /** Shown when the order doesn't carry its own: the profile address, or the city when there is none. */
   address?: string | null;
 }
 
@@ -162,7 +162,8 @@ export function OrderReceipt({ order, address }: OrderReceiptProps) {
           <p className="text-ink">{arrival}</p>
           <p className="text-ink-2">
             <span className="label block">Deliver to</span>
-            {address || "\u2014"}
+            {order.ordered_for && <span className="block text-ink">{order.ordered_for}</span>}
+            {order.delivery_address || address || "\u2014"}
           </p>
         </div>
 

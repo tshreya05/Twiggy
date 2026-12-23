@@ -46,7 +46,12 @@ export interface GenieContextValue {
   /** Whether the user has ever ordered; null until known. */
   hasOrdered: boolean | null;
   profile: Profile | null;
+  /** Takes a profile the server returned. When it is another person's, their cart, chat and orders come with it. */
   setProfile(p: Profile): void;
+  /** Orders for someone else from now on, or for "me" again. Empties the cart. Throws ApiError. */
+  switchPerson(personId: string): Promise<void>;
+  /** Forgets a saved person. Throws ApiError. */
+  removePerson(personId: string): Promise<void>;
   draft: string;
   setDraft(s: string): void;
   focusComposer(): void;
@@ -54,6 +59,9 @@ export interface GenieContextValue {
 }
 
 const GenieContext = createContext<GenieContextValue | null>(null);
+
+/** Whose profile or order this is: "me", or a saved person's id. */
+const personOf = (x: { person_id?: string }) => x.person_id ?? "me";
 
 let idCounter = 0;
 function nextId(prefix: string): string {
@@ -77,13 +85,17 @@ function DraftFromUrl({ setDraft, focus }: { setDraft(s: string): void; focus():
 }
 
 export function GenieProvider({ children }: { children: ReactNode }) {
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, showProfile] = useState<Profile | null>(null);
+  const [profileFailed, setProfileFailed] = useState(false);
   const [draft, setDraft] = useState("");
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [cart, setCart] = useState<CartState>(initialCartState);
   const [latestOrderId, setLatestOrderId] = useState<string | null>(null);
 
-  const [hasOrdered, setHasOrdered] = useState<boolean | null>(null);
+  // The people past orders were for; null until known. "The usual" is only offered to someone who has one.
+  const [orderedFor, setOrderedFor] = useState<string[] | null>(null);
+  const person = profile ? personOf(profile) : profileFailed ? "me" : null;
+  const hasOrdered = orderedFor === null || person === null ? null : orderedFor.includes(person);
 
   const speech = useSpeech();
   const { speak, stop: stopSpeech, prime } = speech;
@@ -93,15 +105,24 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const conversationRef = useRef<string | null>(null);
   const streamingRef = useRef(false);
   conversationRef.current = chat.conversationId;
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const personRef = useRef<string | null>(null);
+  const cityRef = useRef<string | null>(null);
+  const chatsRef = useRef(new Map<string, ChatState>()); // the chats of the people not being ordered for now
 
   useEffect(() => {
     let live = true;
     getApi()
       .getMe()
       .then((p) => {
-        if (live) setProfile(p);
+        if (!live) return;
+        personRef.current = personOf(p);
+        cityRef.current = p.city;
+        showProfile(p);
       })
       .catch(() => {
+        if (live) setProfileFailed(true);
         /* 401 is handled by the unauthorized handler; other errors leave the summary empty */
       });
     return () => {
@@ -119,7 +140,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       } else {
         setCart((prev) => ({ ...prev, loading: false }));
       }
-      setHasOrdered(o.status === "fulfilled" && o.value.some((x) => x.status !== "CANCELLED"));
+      setOrderedFor(o.status === "fulfilled" ? o.value.filter((x) => x.status !== "CANCELLED").map(personOf) : []);
       if (o.status === "fulfilled") setLatestOrderId(pickLatestActive(o.value)?.order_id ?? null);
     });
   }, []);
@@ -132,6 +153,62 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     };
   }, [loadCartAndOrder]);
 
+  const setProfile = useCallback(
+    (p: Profile) => {
+      const before = personRef.current;
+      const now = personOf(p);
+      personRef.current = now;
+      if (before !== null && before !== now) {
+        // Each person has their own chat, so nothing found for one is used for another.
+        stopSpeech();
+        controllerRef.current?.abort();
+        controllerRef.current = null;
+        streamingRef.current = false;
+        const left = chatRef.current;
+        chatsRef.current.set(before, left.streaming ? chatReducer(left, { type: "TURN_FINISHED", reason: "stopped" }) : left);
+        const next = chatsRef.current.get(now) ?? initialChatState;
+        conversationRef.current = next.conversationId;
+        dispatch({ type: "LOAD", chat: next });
+        setDraft("");
+        setCart(initialCartState);
+        void loadCartAndOrder(() => personRef.current === now);
+      } else if (cityRef.current !== null && cityRef.current !== p.city) {
+        void loadCartAndOrder(() => personRef.current === now); // moving city empties the cart too
+      }
+      cityRef.current = p.city;
+      showProfile(p);
+    },
+    [loadCartAndOrder, stopSpeech],
+  );
+
+  const switchPerson = useCallback(
+    async (personId: string) => setProfile(await getApi().selectPerson(personId)),
+    [setProfile],
+  );
+
+  const removePerson = useCallback(
+    async (personId: string) => {
+      setProfile(await getApi().removePerson(personId));
+      chatsRef.current.delete(personId);
+    },
+    [setProfile],
+  );
+
+  // Another tab may have switched person: catch up on coming back, so this one never shows the wrong name.
+  useEffect(() => {
+    const check = () => {
+      if (personRef.current === null) return;
+      getApi()
+        .getMe()
+        .then((p) => {
+          if (personRef.current !== null && personRef.current !== personOf(p)) setProfile(p);
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [setProfile]);
+
   // Clear the "changed" highlight shortly after it is set.
   useEffect(() => {
     if (cart.changed.length === 0) return;
@@ -143,6 +220,10 @@ export function GenieProvider({ children }: { children: ReactNode }) {
 
   const focusComposer = useCallback(() => {
     document.getElementById(COMPOSER_ID)?.focus();
+  }, []);
+
+  const markOrdered = useCallback(() => {
+    setOrderedFor((prev) => [...(prev ?? []), personRef.current ?? "me"]);
   }, []);
 
   const send = useCallback((text: string, spoken = false) => {
@@ -175,7 +256,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
             setCart((prev) => applyCartView(prev, event.data));
           } else if (event.event === "order") {
             liveOrders.seed(event.data);
-            setHasOrdered(true);
+            markOrdered();
             setLatestOrderId(event.data.order_id);
           }
         }
@@ -188,13 +269,16 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           error = err instanceof ApiError && err.kind !== "unauthorized" ? err.message : MESSAGES.generic;
         }
       } finally {
-        streamingRef.current = false;
-        if (controllerRef.current === controller) controllerRef.current = null;
-        dispatch({ type: "TURN_FINISHED", reason, error });
+        // Not when signing out or switching person already ended this turn: the chat on screen is another one.
+        if (controllerRef.current === controller) {
+          streamingRef.current = false;
+          controllerRef.current = null;
+          dispatch({ type: "TURN_FINISHED", reason, error });
+        }
       }
       if (spoken && reason === "done" && !failed && conversationRef.current) void speak(conversationRef.current);
     })();
-  }, [speak, stopSpeech, prime]);
+  }, [speak, stopSpeech, prime, markOrdered]);
 
   const stop = useCallback(() => {
     controllerRef.current?.abort();
@@ -226,7 +310,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           confirmed_total_inr: confirmedTotal,
         });
         liveOrders.seed(order);
-        setHasOrdered(true);
+        markOrdered();
         setLatestOrderId(order.order_id);
         setCart((prev) => ({
           ...prev,
@@ -242,7 +326,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [loadCartAndOrder],
+    [loadCartAndOrder, markOrdered],
   );
 
   const signOut = useCallback(() => {
@@ -256,10 +340,12 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     liveOrders.reset();
     dispatch({ type: "RESET" });
     setCart(initialCartState);
-    setProfile(null);
+    personRef.current = null;
+    chatsRef.current.clear();
+    showProfile(null);
     setDraft("");
     setLatestOrderId(null);
-    setHasOrdered(null);
+    setOrderedFor(null);
     router.replace("/login");
   }, [router, stopSpeech]);
 
@@ -277,12 +363,14 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       hasOrdered,
       profile,
       setProfile,
+      switchPerson,
+      removePerson,
       draft,
       setDraft,
       focusComposer,
       signOut,
     }),
-    [chat, send, speech, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, hasOrdered, profile, draft, focusComposer, signOut],
+    [chat, send, speech, stop, editCart, previewOrder, placeOrder, cart, latestOrderId, hasOrdered, profile, setProfile, switchPerson, removePerson, draft, focusComposer, signOut],
   );
   return (
     <GenieContext.Provider value={value}>

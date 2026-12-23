@@ -6,12 +6,14 @@ import { ApiError, MESSAGES } from "@/lib/api/errors";
 import type { Diet, Profile } from "@/lib/api/types";
 import { useGenie } from "@/lib/state/GenieProvider";
 
-/** The answers while they are being edited. City and diet are null until the user picks one. */
+/** The answers while they are being edited. City and diet are null until the user picks one; so are allergies for
+ *  someone else, whose "none" must be a choice. `name` is set only for someone else. */
 export interface ProfileDraft {
+  name?: string;
   city: string | null;
   address: string;
   diet: Diet | null;
-  allergens: string[];
+  allergens: string[] | null;
   budget: string;
 }
 
@@ -26,7 +28,9 @@ export function draftFrom(p: Profile): ProfileDraft {
   };
 }
 
-/** Loads the profile and saves edits to it. */
+export const EMPTY_PERSON: ProfileDraft = { name: "", city: null, address: "", diet: null, allergens: null, budget: "" };
+
+/** Loads the profile and saves edits to it, or a new person when the draft has a name. */
 export function useProfile() {
   const { setProfile } = useGenie();
   const [loaded, setLoaded] = useState<Profile | null>(null);
@@ -51,19 +55,27 @@ export function useProfile() {
   /** Returns true when saved. The draft must have a city, a diet and a valid budget. */
   const save = useCallback(
     async (draft: ProfileDraft): Promise<boolean> => {
-      if (!draft.city || !draft.diet) return false;
+      if (!draft.city || !draft.diet || !draft.allergens) return false;
       setSaving(true);
       setSaveError(null);
       try {
-        const result = await getApi().updateMe({
-          name: loaded?.name ?? null,
-          email: loaded?.email ?? null,
+        const details = {
           city: draft.city,
-          address: draft.address.trim() || null,
           diet: draft.diet,
           allergens: draft.allergens,
           default_budget_inr: Number(draft.budget.trim()),
-        });
+        };
+        const address = draft.address.trim();
+        const result =
+          draft.name === undefined
+            ? await getApi().updateMe({
+                name: loaded?.name ?? null,
+                email: loaded?.email ?? null,
+                person_id: loaded?.person_id,
+                address: address || null,
+                ...details,
+              })
+            : await getApi().addPerson({ name: draft.name.trim(), address, ...details });
         setLoaded(result);
         setProfile(result);
         return true;

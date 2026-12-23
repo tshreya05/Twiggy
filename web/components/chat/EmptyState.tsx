@@ -10,7 +10,9 @@ export function EmptyState() {
   return (
     <div className="pt-8 md:pt-16">
       <h1 className="font-display text-[32px] font-normal leading-tight text-ink">
-        {name ? `Hello, ${name}.` : "Hello."} What are you craving?
+        {profile?.ordering_for
+          ? `Ordering for ${profile.ordering_for}. What would they like?`
+          : `${name ? `Hello, ${name}.` : "Hello."} What are you craving?`}
       </h1>
       {/* Hidden, but holding its space, until we know whether there are past orders: no text swaps under the cursor. */}
       <ul className={`mt-6 divide-y divide-rule border-y border-rule ${hasOrdered === null ? "invisible" : ""}`}>

@@ -81,7 +81,9 @@ export default function OrderPage() {
       title={order ? order.restaurant_name : "Order"}
       subtitle={
         order
-          ? `${orderCode(order.order_id)} · ${formatReceiptDate(order.placed_at)}`
+          ? [orderCode(order.order_id), formatReceiptDate(order.placed_at), order.ordered_for && `For ${order.ordered_for}`]
+              .filter(Boolean)
+              .join(" · ")
           : undefined
       }
       back={{ href: "/orders", label: "All orders" }}
@@ -118,6 +120,7 @@ export default function OrderPage() {
             <span>Total</span>
             <Price value={order.total_inr} />
           </p>
+          {order.delivery_address && <p className="mt-2 text-[13px] text-ink-2">Deliver to {order.delivery_address}</p>}
 
           {order.cancellable && (
             <Button

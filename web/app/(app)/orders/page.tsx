@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getApi } from "@/lib/api";
 import { ApiError } from "@/lib/api/errors";
 import type { OrderView } from "@/lib/api/types";
+import { useGenie } from "@/lib/state/GenieProvider";
 
 type Load =
   | { state: "loading" }
@@ -15,6 +16,7 @@ type Load =
   | { state: "ready"; orders: OrderView[] };
 
 export default function OrdersPage() {
+  const { profile } = useGenie();
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export default function OrdersPage() {
           </p>
         )}
         {load.state === "ready" && load.orders.length > 0 && (
-          <OrdersTable orders={load.orders} />
+          <OrdersTable orders={load.orders} personId={profile?.person_id} />
         )}
       </div>
     </Page>

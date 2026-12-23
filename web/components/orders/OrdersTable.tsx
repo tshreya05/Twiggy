@@ -32,7 +32,9 @@ export function reorderHref(restaurantName: string): string {
  */
 const STRETCH = "after:absolute after:inset-0 after:content-['']";
 
-export function OrdersTable({ orders }: { orders: OrderView[] }) {
+/** "Reorder" uses the past orders of the person being ordered for (`personId`), so it shows on theirs only. */
+export function OrdersTable({ orders, personId = "me" }: { orders: OrderView[]; personId?: string }) {
+  const canReorder = (o: OrderView) => (o.person_id ?? "me") === personId;
   return (
     <>
       <table className="hidden w-full border-collapse text-left text-[15px] md:table">
@@ -53,6 +55,7 @@ export function OrdersTable({ orders }: { orders: OrderView[] }) {
                 <Link href={`/orders/${o.order_id}`} className={`font-display text-[18px] text-ink ${STRETCH}`}>
                   {o.restaurant_name}
                 </Link>
+                {o.ordered_for && <p className="text-[13px] text-ink-2">For {o.ordered_for}</p>}
               </td>
               <td className="max-w-[20rem] truncate px-3 py-3 text-ink-2">{itemsSummary(o)}</td>
               <td className="px-3 py-3">
@@ -60,12 +63,14 @@ export function OrdersTable({ orders }: { orders: OrderView[] }) {
               </td>
               <td className="px-3 py-3 text-ink-2">{STATUS_LABEL[o.status]}</td>
               <td className="px-3 py-3 text-right">
-                <Link
-                  href={reorderHref(o.restaurant_name)}
-                  className="relative z-10 inline-flex min-h-10 items-center px-2 text-chili hover:underline"
-                >
-                  Reorder
-                </Link>
+                {canReorder(o) && (
+                  <Link
+                    href={reorderHref(o.restaurant_name)}
+                    className="relative z-10 inline-flex min-h-10 items-center px-2 text-chili hover:underline"
+                  >
+                    Reorder
+                  </Link>
+                )}
               </td>
             </tr>
           ))}
@@ -76,6 +81,7 @@ export function OrdersTable({ orders }: { orders: OrderView[] }) {
           <li key={o.order_id} className="relative py-3">
             <p className="text-[13px] text-ink-2">
               {orderDate(o.placed_at)} · {STATUS_LABEL[o.status]}
+              {o.ordered_for && ` · For ${o.ordered_for}`}
             </p>
             <Link href={`/orders/${o.order_id}`} className={`font-display text-[18px] text-ink ${STRETCH}`}>
               {o.restaurant_name}
@@ -83,12 +89,14 @@ export function OrdersTable({ orders }: { orders: OrderView[] }) {
             <p className="mt-1 text-[14px] text-ink-2">{itemsSummary(o)}</p>
             <div className="mt-1 flex items-center justify-between">
               <Price value={o.total_inr} />
-              <Link
-                href={reorderHref(o.restaurant_name)}
-                className="relative z-10 inline-flex min-h-10 items-center px-2 text-chili hover:underline"
-              >
-                Reorder
-              </Link>
+              {canReorder(o) && (
+                <Link
+                  href={reorderHref(o.restaurant_name)}
+                  className="relative z-10 inline-flex min-h-10 items-center px-2 text-chili hover:underline"
+                >
+                  Reorder
+                </Link>
+              )}
             </div>
           </li>
         ))}

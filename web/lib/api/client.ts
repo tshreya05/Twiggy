@@ -1,4 +1,4 @@
-import type { CartView, OrderView, PreviewOrder, Profile, RestaurantSummary, MenuDish } from "./types";
+import type { CartView, NewPerson, OrderView, PersonSummary, PreviewOrder, Profile, RestaurantSummary, MenuDish } from "./types";
 
 export type ChatEvent =
   | { event: "conversation"; data: { conversation_id: string } }
@@ -31,6 +31,12 @@ export interface ApiClient {
   login(body: { email: string; password: string }): Promise<{ token: string }>;
   getMe(): Promise<Profile>;
   updateMe(profile: Profile): Promise<Profile>;
+  /** Everyone this account orders for, the account holder first. */
+  listPeople(): Promise<PersonSummary[]>;
+  /** These three return the profile now in use. Changing person empties the cart. */
+  addPerson(person: NewPerson): Promise<Profile>;
+  selectPerson(personId: string): Promise<Profile>;
+  removePerson(personId: string): Promise<Profile>;
   searchRestaurants(filters: BrowseFilters): Promise<{ restaurants: RestaurantSummary[]; total_matches: number }>;
   /** Only dishes that are safe for the user; `hidden_unsafe_count` says how many were left out. */
   getMenu(restaurantId: string, filters: MenuFilters): Promise<MenuResult>;

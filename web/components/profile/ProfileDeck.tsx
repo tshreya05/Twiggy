@@ -4,11 +4,21 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { QUESTIONS } from "./questions";
-import { draftFrom, useProfile, type ProfileDraft } from "./useProfileDraft";
+import { cartCount } from "@/lib/profileSummary";
+import { useGenie } from "@/lib/state/GenieProvider";
+import { keepNewPerson, newPersonDetails } from "@/lib/state/newPerson";
+import { NAME_QUESTION, QUESTIONS } from "./questions";
+import { EMPTY_PERSON, draftFrom, useProfile, type ProfileDraft } from "./useProfileDraft";
 
-/** First-time setup as a deck of cards: one question each, then a card to check the answers. */
-export function ProfileDeck({ onDone }: { onDone: () => void }) {
+const FOR_THEM = [NAME_QUESTION, ...QUESTIONS.map((q) => ({ ...q, ...q.theirs }))];
+
+/** First-time setup as a deck of cards: one question each, then a card to check the answers. The same deck adds
+ *  someone else to order for; nothing about them is filled in from the user's own answers. */
+export function ProfileDeck({ onDone, forSomeoneElse = false }: { onDone: () => void; forSomeoneElse?: boolean }) {
+  const { cart } = useGenie();
+  const questions = forSomeoneElse ? FOR_THEM : QUESTIONS;
+  const [start] = useState<ProfileDraft>(() => ({ ...EMPTY_PERSON, ...(forSomeoneElse ? newPersonDetails() : null) }));
+  useEffect(() => () => keepNewPerson(null), []);
   const { loaded, loadError, saving, saveError, save } = useProfile();
   const [edits, setEdits] = useState<Partial<ProfileDraft>>({});
   const [step, setStep] = useState(0);
@@ -27,9 +37,10 @@ export function ProfileDeck({ onDone }: { onDone: () => void }) {
   if (!loaded) return <Skeleton lines={8} />;
 
   // A new account carries default answers. City and diet must be the user's own choice, so they start empty.
-  const draft: ProfileDraft = { ...draftFrom(loaded), city: null, diet: null, ...edits };
-  const last = QUESTIONS.length;
-  const q = QUESTIONS[step];
+  const draft: ProfileDraft = { ...(forSomeoneElse ? start : { ...draftFrom(loaded), city: null, diet: null }), ...edits };
+  const last = questions.length;
+  const q = questions[step];
+  const them = draft.name?.trim();
 
   function go(to: number) {
     moved.current = true;
@@ -55,7 +66,7 @@ export function ProfileDeck({ onDone }: { onDone: () => void }) {
     <form onSubmit={onSubmit} noValidate>
       <div className="mb-4 flex items-center gap-4">
         <div aria-hidden="true" className="flex flex-1 gap-1.5">
-          {[...QUESTIONS, null].map((_, i) => (
+          {[...questions, null].map((_, i) => (
             <span key={i} className={`h-1 flex-1 rounded-sm ${i <= step ? "bg-ink" : "bg-rule"}`} />
           ))}
         </div>
@@ -72,7 +83,11 @@ export function ProfileDeck({ onDone }: { onDone: () => void }) {
             {q ? q.question : "Does this look right?"}
           </h2>
           <p className="mt-1 text-[15px] text-ink-2">
-            {q ? q.hint : "You can change these any time from your profile."}
+            {q
+              ? q.hint
+              : forSomeoneElse
+                ? `Saving starts ordering for ${them}${cartCount(cart.view) > 0 ? " and empties your cart" : ""}. You can switch back any time.`
+                : "You can change these any time from your profile."}
           </p>
 
           <div className="mt-6 flex-1">
@@ -87,7 +102,7 @@ export function ProfileDeck({ onDone }: { onDone: () => void }) {
               />
             ) : (
               <dl className="divide-y divide-rule border-y border-rule">
-                {QUESTIONS.map((x, i) => (
+                {questions.map((x, i) => (
                   <div key={x.id} className="flex items-baseline gap-4 py-3">
                     <dt className="label w-20 shrink-0">{x.label}</dt>
                     <dd className="min-w-0 flex-1 break-words text-ink">{x.answer(draft)}</dd>
@@ -130,7 +145,7 @@ export function ProfileDeck({ onDone }: { onDone: () => void }) {
               <span />
             )}
             <Button type="submit" disabled={saving} className="min-w-32">
-              {q ? (reviewing ? "Done" : "Next") : saving ? "Saving" : "Start ordering"}
+              {q ? (reviewing ? "Done" : "Next") : saving ? "Saving" : them ? `Order for ${them}` : "Start ordering"}
             </Button>
           </div>
         </section>

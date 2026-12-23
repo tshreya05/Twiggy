@@ -4,6 +4,16 @@ export type OrderStatus = "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVER
 export interface Profile {
   name: string | null; email: string | null; city: string; address: string | null;
   diet: Diet; allergens: string[]; default_budget_inr: number;
+  /** "me" (the account holder) or the saved person being ordered for, whose details these are. */
+  person_id?: string;
+  /** Their name; null for the account holder. */
+  ordering_for?: string | null;
+}
+
+export interface PersonSummary { person_id: string; name: string; city: string; is_active: boolean }
+
+export interface NewPerson {
+  name: string; city: string; address: string; diet: Diet; allergens: string[]; default_budget_inr: number;
 }
 
 export interface Violation {
@@ -35,10 +45,14 @@ export interface CartView {
 export interface PreviewOrder {
   confirmation_id: string; expires_at: string; cart: CartView; total_inr: number;
   delivery_address: string | null; eta_min: number; requires_extra_confirmation: boolean; message: string;
+  ordering_for?: string | null;
 }
 
 export interface OrderView {
   order_id: string; status: OrderStatus; restaurant_id: string; restaurant_name: string;
   items: CartLine[]; total_inr: number; eta_min: number; placed_at: string;
   history: { status: OrderStatus; at: string }[]; cancellable: boolean;
+  delivery_address?: string | null;
+  /** Who it was for: "me" or a saved person, and their name (null for the account holder). */
+  person_id?: string; ordered_for?: string | null;
 }

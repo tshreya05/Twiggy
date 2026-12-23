@@ -14,6 +14,8 @@ export type StoredOrder = Omit<OrderView, "status" | "history" | "cancellable"> 
 export interface MockState {
   users: Record<string, { name: string | null; password_len: number }>;
   profile: Profile;
+  /** Everyone's profile, once someone else has been added; `profile` is the one in use. */
+  people?: Profile[];
   cart: {
     restaurant_id: string | null;
     lines: { dish_id: string; quantity: number }[];

@@ -34,6 +34,21 @@ const option = (on: boolean) =>
 const focusRing =
   "cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-chili";
 
+function NameField({ draft, change }: FieldProps) {
+  return (
+    <input
+      aria-label="Their name"
+      type="text"
+      autoComplete="off"
+      maxLength={60}
+      value={draft.name ?? ""}
+      placeholder="Mum"
+      onChange={(e) => change({ name: e.target.value })}
+      className="w-full border-b border-ink bg-transparent pb-1 font-display text-[32px] leading-tight text-ink placeholder:text-ink-3 focus:outline-none"
+    />
+  );
+}
+
 function CityField({ draft, change }: FieldProps) {
   const uid = useId();
   return (
@@ -55,7 +70,7 @@ function CityField({ draft, change }: FieldProps) {
       </div>
       <div>
         <label htmlFor={`${uid}-address`} className="label mb-2 block">
-          Delivery address (optional)
+          {draft.name === undefined ? "Delivery address (optional)" : "Their delivery address"}
         </label>
         <textarea
           id={`${uid}-address`}
@@ -96,7 +111,8 @@ function DietField({ draft, change }: FieldProps) {
 }
 
 function AllergenField({ draft, change }: FieldProps) {
-  const chosen = draft.allergens;
+  const chosen = draft.allergens ?? [];
+  const none = draft.allergens?.length === 0;
   const chip = "min-h-12 px-4 text-left text-[15px] first-letter:uppercase";
   return (
     <div role="group" aria-label="Allergens" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -116,9 +132,9 @@ function AllergenField({ draft, change }: FieldProps) {
       })}
       <button
         type="button"
-        aria-pressed={chosen.length === 0}
+        aria-pressed={none}
         onClick={() => change({ allergens: [] })}
-        className={`${option(chosen.length === 0)} ${chip} col-span-full`}
+        className={`${option(none)} ${chip} col-span-full`}
       >
         No allergies
       </button>
@@ -169,16 +185,29 @@ function BudgetField({ draft, change, error }: FieldProps) {
 }
 
 export interface Question {
-  id: "city" | "diet" | "allergens" | "budget";
+  id: "name" | "city" | "diet" | "allergens" | "budget";
   label: string;
   question: string;
   hint: string;
+  /** The wording when it is about someone else. */
+  theirs?: { question?: string; hint?: string };
   Field: (props: FieldProps) => React.ReactNode;
   /** The answer in words, for the review card and the profile page. */
   answer: (d: ProfileDraft) => string;
   /** null when the answer is usable. */
   problem: (d: ProfileDraft) => string | null;
 }
+
+/** Asked first when ordering for someone else. */
+export const NAME_QUESTION: Question = {
+  id: "name",
+  label: "Name",
+  question: "Who are you ordering for?",
+  hint: "A name you'll recognise. It shows on their orders.",
+  Field: NameField,
+  answer: (d) => d.name?.trim() ?? "",
+  problem: (d) => (d.name?.trim() ? null : "Add their name to continue."),
+};
 
 /** One card each, in the order they are asked. */
 export const QUESTIONS: Question[] = [
@@ -187,15 +216,20 @@ export const QUESTIONS: Question[] = [
     label: "Delivery",
     question: "Where should we deliver?",
     hint: "Genie only shows restaurants in your city.",
+    theirs: { hint: "Genie only shows restaurants in their city." },
     Field: CityField,
     answer: (d) => [d.address.trim(), d.city].filter(Boolean).join(", "),
-    problem: (d) => (d.city ? null : "Pick your city to continue."),
+    problem: (d) => {
+      if (!d.city) return d.name === undefined ? "Pick your city to continue." : "Pick their city to continue.";
+      return d.name === undefined || d.address.trim() ? null : "Add their address, so the food reaches them.";
+    },
   },
   {
     id: "diet",
     label: "Diet",
     question: "How do you eat?",
     hint: "Dishes that don't fit are never added to your cart.",
+    theirs: { question: "How do they eat?" },
     Field: DietField,
     answer: (d) => DIETS.find((x) => x.value === d.diet)?.label ?? "",
     problem: (d) => (d.diet ? null : "Pick one to continue."),
@@ -205,15 +239,20 @@ export const QUESTIONS: Question[] = [
     label: "Allergies",
     question: "Anything you can't eat?",
     hint: "Pick all that apply. Genie blocks every dish that contains them.",
+    theirs: {
+      question: "Anything they can't eat?",
+      hint: "Check with them if you're not sure. Genie blocks every dish that contains what you pick.",
+    },
     Field: AllergenField,
-    answer: (d) => (d.allergens.length ? `No ${d.allergens.map(pretty).join(", ")}` : "No allergies"),
-    problem: () => null,
+    answer: (d) => (d.allergens?.length ? `No ${d.allergens.map(pretty).join(", ")}` : "No allergies"),
+    problem: (d) => (d.allergens ? null : "Pick any that apply, or \"No allergies\"."),
   },
   {
     id: "budget",
     label: "Budget",
     question: "What's your usual budget?",
     hint: "Per order. Genie checks with you before going over it.",
+    theirs: { question: "What's the budget for their orders?" },
     Field: BudgetField,
     answer: (d) => `${formatINR(Number(d.budget))} an order`,
     problem: (d) => validateBudget(d.budget),

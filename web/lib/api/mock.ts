@@ -7,7 +7,7 @@ import { abortableSleep, makePreview, placeOrder, runChat, type ChatTiming } fro
 import { toByteStream } from "./mock/encode";
 import { ApiError, MESSAGES } from "./errors";
 import { handleUnauthorized, tokenStore } from "./token";
-import type { CartView, OrderView, PreviewOrder, Profile, RestaurantSummary } from "./types";
+import type { CartView, NewPerson, OrderView, PersonSummary, PreviewOrder, Profile, RestaurantSummary } from "./types";
 import { MAX_QUANTITY, buildCartView, blockedReasons, deriveOrder, findDish, findRestaurant, restaurantSummary, toMenuDish } from "./mock/rules";
 import { DEMO_PROFILE, DISHES, RESTAURANTS, type MockState } from "./mock/seed";
 import { clearMockSession, delay, loadState, saveState } from "./mock/store";
@@ -75,9 +75,67 @@ export class MockApi implements ApiClient {
     requireToken();
     await delay();
     const state = loadState();
-    state.profile = clone(profile);
+    const { person_id, ordering_for } = state.profile;
+    state.profile = { ...clone(profile), person_id, ordering_for };
     saveState(state);
     return clone(state.profile);
+  }
+
+  /** Everyone's saved profile, with the latest edits to the one in use. */
+  private people(state: MockState): Profile[] {
+    const now = { ...state.profile, person_id: state.profile.person_id ?? "me" };
+    return (state.people ?? [now]).map((p) => (p.person_id === now.person_id ? now : p));
+  }
+
+  private use(state: MockState, people: Profile[], personId: string): Profile {
+    const next = people.find((p) => p.person_id === personId) ?? fail(404, "NOT_FOUND", "We couldn't find that person.");
+    if (personId !== (state.profile.person_id ?? "me")) {
+      state.cart = { restaurant_id: null, lines: [], lastChanged: null };
+      state.preview = null;
+    }
+    state.people = people;
+    state.profile = next;
+    saveState(state);
+    return clone(next);
+  }
+
+  async listPeople(): Promise<PersonSummary[]> {
+    requireToken();
+    await delay();
+    const state = loadState();
+    const active = state.profile.person_id ?? "me";
+    return this.people(state).map((p) => ({
+      person_id: p.person_id ?? "me", name: p.ordering_for ?? "Me", city: p.city, is_active: p.person_id === active,
+    }));
+  }
+
+  async addPerson({ name, ...details }: NewPerson): Promise<Profile> {
+    requireToken();
+    await delay();
+    const state = loadState();
+    const people = this.people(state);
+    if (people.some((p) => p.ordering_for?.toLowerCase() === name.toLowerCase())) {
+      fail(409, "NAME_TAKEN", `You already have a profile for ${name}. Switch to it instead.`);
+    }
+    const id = `p_${Date.now().toString(36)}`;
+    const { name: owner, email } = state.profile;
+    return this.use(state, [...people, { name: owner, email, ...details, person_id: id, ordering_for: name }], id);
+  }
+
+  async selectPerson(personId: string): Promise<Profile> {
+    requireToken();
+    await delay();
+    const state = loadState();
+    return this.use(state, this.people(state), personId);
+  }
+
+  async removePerson(personId: string): Promise<Profile> {
+    requireToken();
+    await delay();
+    if (personId === "me") fail(422, "CANNOT_REMOVE", "This is your own profile, so it can't be removed.");
+    const state = loadState();
+    const active = state.profile.person_id ?? "me";
+    return this.use(state, this.people(state).filter((p) => p.person_id !== personId), personId === active ? "me" : active);
   }
 
   async searchRestaurants(f: BrowseFilters): Promise<{ restaurants: RestaurantSummary[]; total_matches: number }> {

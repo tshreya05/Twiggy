@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { keepNewPerson } from "@/lib/state/newPerson";
 import { QUESTIONS, type Question } from "./questions";
 import { draftFrom, useProfile, type ProfileDraft } from "./useProfileDraft";
 
@@ -14,6 +16,8 @@ export function ProfileCards() {
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<Question["id"] | null>(null);
+  const [asking, setAsking] = useState(false); // a new city or address: moved, or someone else's?
+  const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
   const fronts = useRef(new Map<string, HTMLButtonElement>());
   const closed = useRef<string | null>(null);
@@ -32,6 +36,7 @@ export function ProfileCards() {
     closed.current = open;
     setOpen(null);
     setError(null);
+    setAsking(false);
     clearSaveError();
   }
 
@@ -40,10 +45,23 @@ export function ProfileCards() {
     if (!draft || saving) return;
     const problem = q.problem(draft);
     if (problem) return setError(problem);
-    if (await save(draft)) {
-      setSavedId(q.id);
+    const was = draftFrom(profile);
+    // Adding a first address is not a move; a different city or a different address may be someone else's.
+    const elsewhere = draft.city !== was.city || (was.address !== "" && draft.address.trim() !== was.address.trim());
+    if (q.id === "city" && elsewhere && !asking) return setAsking(true);
+    await store(q.id);
+  }
+
+  async function store(id: Question["id"]) {
+    if (draft && (await save(draft))) {
+      setSavedId(id);
       close();
     }
+  }
+
+  function someoneElse() {
+    if (draft) keepNewPerson({ city: draft.city, address: draft.address === draftFrom(profile).address ? "" : draft.address });
+    router.push("/people/new");
   }
 
   return (
@@ -66,6 +84,7 @@ export function ProfileCards() {
               draft={draft}
               error={error}
               change={(patch) => {
+                setAsking(false);
                 setDraft({ ...draft, ...patch });
                 setError(null);
               }}
@@ -75,14 +94,32 @@ export function ProfileCards() {
                 {saveError}
               </Notice>
             )}
-            <div className="mt-6 flex justify-end gap-3">
-              <Button variant="ghost" onClick={close} disabled={saving}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving} className="min-w-24">
-                {saving ? "Saving" : "Save"}
-              </Button>
-            </div>
+            {asking ? (
+              <div role="alert" className="mt-6 border-l-[3px] border-saffron bg-saffron-tint px-4 py-3">
+                <p className="text-[15px] text-ink">
+                  {profile.ordering_for
+                    ? `Has ${profile.ordering_for} moved, or are you ordering for someone else?`
+                    : "Have you moved, or are you ordering for someone else?"}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button onClick={someoneElse} disabled={saving}>
+                    Ordering for someone else
+                  </Button>
+                  <Button variant="ghost" onClick={() => store(q.id)} disabled={saving}>
+                    {saving ? "Saving" : profile.ordering_for ? `${profile.ordering_for} has moved` : "I've moved"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 flex justify-end gap-3">
+                <Button variant="ghost" onClick={close} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving} className="min-w-24">
+                  {saving ? "Saving" : "Save"}
+                </Button>
+              </div>
+            )}
           </form>
         ) : (
           <button

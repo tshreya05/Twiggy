@@ -7,6 +7,7 @@ The gate (all enforced here, on the server; the model cannot skip it):
 - one cart makes one order: placing locks the cart first, so several confirmations for the same cart,
   used at the same moment, can't each place it;
 - a total above ₹2,000, or above the user's profile budget, also needs amount_confirmed=true;
+- a confirmation also covers who the order is for and the address, so changing either needs a new preview;
 - the delivery address always comes from the user's profile, never from a tool argument.
 
 Order progress is simulated from the time since placing (see advance()).
@@ -33,6 +34,7 @@ from app.schemas.tools import (
     PreviewOrderOutput,
     TrackOrderOutput,
 )
+from app.services import people
 from app.services.allergens import unchecked_warning
 from app.services.cart import cart_eta, cart_view, get_cart, lock_cart
 from app.services.errors import NotFound, TwiggyError
@@ -47,9 +49,11 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def cart_hash(user: User, cart: Cart) -> str:
+def cart_hash(db: Session, user: User, cart: Cart) -> str:
+    """What a confirmation covers: these dishes at these prices, for this person, to this address."""
     items = sorted((i.dish_id, i.quantity, i.dish.price_inr) for i in cart.items)
-    payload = json.dumps({"user": user.id, "restaurant": cart.restaurant_id, "items": items}, separators=(",", ":"))
+    payload = json.dumps({"user": user.id, "person": people.active_id(db, user), "address": user.address,
+                          "restaurant": cart.restaurant_id, "items": items}, separators=(",", ":"))
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -80,7 +84,7 @@ def preview_order(db: Session, user: User, max_total_inr: int | None = None) -> 
 
     high_value = total > s.high_value_threshold_inr
     over_budget = total > user.default_budget_inr
-    conf = Confirmation(id="cnf_" + secrets.token_urlsafe(18), user_id=user.id, cart_hash=cart_hash(user, cart),
+    conf = Confirmation(id="cnf_" + secrets.token_urlsafe(18), user_id=user.id, cart_hash=cart_hash(db, user, cart),
                         total_inr=total, high_value=high_value or over_budget,
                         expires_at=utcnow() + timedelta(seconds=s.confirmation_ttl_seconds))
     db.add(conf)
@@ -119,8 +123,9 @@ def place_order(db: Session, user: User, confirmation_id: str, amount_confirmed:
         raise TwiggyError("CONFIRMATION_EXPIRED", "That confirmation expired. Preview the order again.", status=410)
 
     cart = get_cart(db, user)
-    if not cart.items or cart_hash(user, cart) != conf.cart_hash:
-        raise TwiggyError("CART_CHANGED", "The cart changed after the preview. Preview it again and re-confirm.",
+    if not cart.items or cart_hash(db, user, cart) != conf.cart_hash:
+        raise TwiggyError("CART_CHANGED", "The cart or delivery details changed after the preview. Preview it again "
+                                          "and re-confirm.",
                           status=409)
     view = cart_view(db, user, cart)
     _refuse_blocking(view)  # the profile or the restaurant may have changed since the preview
@@ -144,6 +149,8 @@ def place_order(db: Session, user: User, confirmation_id: str, amount_confirmed:
     )
     order.events.append(OrderEvent(status="PLACED", at=now))
     db.add(order)
+    db.flush()
+    people.tag_order(db, user, order)
     cart.items.clear()
     cart.restaurant_id = None
     db.flush()
