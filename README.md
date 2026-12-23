@@ -6,6 +6,16 @@ Order food from any MCP-capable assistant (Claude Desktop, Cursor, MCP Inspector
 chat agent, **Genie**, safely. Diet, allergens, budget and order confirmation are enforced by the server,
 not left to the model.
 
+## Live
+
+| | URL |
+|---|---|
+| Web app | https://orderwithtwiggy.vercel.app |
+| MCP server (Streamable HTTP, bearer token) | `https://orderwithgenie.vercel.app/mcp` |
+| API | https://orderwithgenie.vercel.app/health (status), https://orderwithgenie.vercel.app/docs (endpoints) |
+
+Orders are simulated. The first request after a quiet spell can take a few seconds while the server wakes up.
+
 | Piece | Where |
 |---|---|
 | Twiggy Commerce API (FastAPI) | `app/` — REST under `/api` |
@@ -79,10 +89,12 @@ curl -X POST http://localhost:8000/api/eval/token \
 - `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune (aliases such as Bangalore and New Delhi work)
 - `budget`: default budget in INR
 - Every call creates a **fresh user**. The token is valid for 7 days and works as the MCP bearer token.
+- For the live server, send the same request to `https://orderwithgenie.vercel.app/api/eval/token`: a token only works on
+  the server that made it.
 
 ## Connect an MCP client
 
-Server URL: `http://localhost:8000/mcp` (or the deployed URL + `/mcp`), header `Authorization: Bearer <token>`.
+Server URL: `https://orderwithgenie.vercel.app/mcp` (live) or `http://localhost:8000/mcp` (local), header `Authorization: Bearer <token>`.
 
 The quickest way: with the server running, this prints the settings below already filled in with a
 fresh test token:
@@ -196,7 +208,7 @@ Two Vercel projects from this one repository, plus a Neon Postgres database.
 3. Set `CORS_ORIGINS` on the API to the web app's URL and redeploy the API.
 
 Variable changes only apply after a redeploy. Check the live MCP server with
-`python scripts/mcp_smoke.py https://<api>`. The first request after a quiet spell is slower while the API and
+`python scripts/mcp_smoke.py https://orderwithgenie.vercel.app`. The first request after a quiet spell is slower while the API and
 Neon wake up. (`render.yaml` is an alternative setup for Render.)
 
 ## Docs
