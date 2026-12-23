@@ -11,9 +11,9 @@ not left to the model.
 | Twiggy Commerce API (FastAPI) | `app/` — REST under `/api` |
 | Twiggy MCP server (Streamable HTTP, bearer auth, 8 tools) | `app/mcp/server.py` — served at `/mcp` |
 | Genie chat agent (Gemini) | `app/agent/` — `POST /api/chat` (SSE); UI in `web/` |
-| Evals | `evals/` (Day 6) |
+| Evals | `evals/` |
 
-> **Status (Day 5, 25 Dec):** all 8 MCP tools work end to end (checked with real MCP clients): search,
+> **Status (23 Dec 2026):** all 8 MCP tools work end to end (checked with real MCP clients): search,
 > menu, cart, preview with a single-use confirmation, place, track (simulated progress), cancel. Genie,
 > the chat agent, runs on Gemini behind `POST /api/chat` and streams into the web app: tool trace,
 > restaurant and dish cards, the cart panel, the preview card and the order tracker. Placing and
@@ -152,13 +152,17 @@ Failures and what was changed: `evals/failure_log.md`.
 **Full run, 21 Dec, `gemini-3.5-flash-lite`, all 40 intents:** **31 of 40 passed, 0 constraint violations**
 (no allergen or diet breach, no total over a stated limit, no order without consent). 3.0 tool calls and 9.1 s
 per intent on average; 513k input / 9k output tokens; ₹0 (free tier). Of the 9 failures, 5 were model errors
-(the free tier's 15 requests per minute), 3 were requests the dataset can't satisfy, and 2 were Genie listing
-options instead of showing a preview.
+(the free tier's 15 requests per minute), 2 were requests the dataset can't satisfy (#5, #20), and 2 were Genie listing
+options instead of showing a preview (#2, #35).
 
 **After two fixes** (honour Gemini's retry delay; a general ask-versus-act rule), re-running the 9 failures plus
 two clarifying intents: 0 model errors, and every remaining failure is a dataset limit: no biryani in Delhi or
 Pune (#5, #15, #29) and no desserts under ₹150 in Mumbai or Hyderabad (#20, #34). The same requests pass in
-cities that have the food. Full details: `evals/failure_log.md`. A clean full re-run replaces these numbers.
+cities that have the food. Full details: `evals/failure_log.md`.
+
+**These numbers predate later changes** to Genie, the eval script and the guardrails, so they don't describe the current
+code exactly. The latest partial runs (22 Dec): 11 of 12 sample intents and 15 of 15 of our own traps, 0 violations.
+A full re-run of all 40 will replace this section.
 
 ## Deploy (Vercel + Neon, free plans)
 
@@ -168,7 +172,7 @@ Two Vercel projects from this one repository, plus a Neon Postgres database.
 |---|---|---|
 | Root Directory | `./` (repository root) | `web` |
 | Framework | FastAPI | Next.js |
-| Variables | `DATABASE_URL` (Neon), `JWT_SECRET` (long random string), `GEMINI_API_KEY`, `GEMINI_MODEL`, `SARVAM_API_KEY` (optional, for voice), `PUBLIC_BASE_URL` (this project's URL), `CORS_ORIGINS` (the web project's URL) | `NEXT_PUBLIC_API_BASE_URL` (the API project's URL), `NEXT_PUBLIC_USE_MOCK` = `0` |
+| Variables | `DATABASE_URL` (Neon), `JWT_SECRET` (long random string; the API won't start without its own), `GEMINI_API_KEY`, `GEMINI_MODEL`, `SARVAM_API_KEY` (optional, for voice), `PUBLIC_BASE_URL` (this project's URL), `CORS_ORIGINS` (the web project's URL) | `NEXT_PUBLIC_API_BASE_URL` (the API project's URL), `NEXT_PUBLIC_USE_MOCK` = `0` |
 
 1. Deploy the API. Its first start creates the tables and loads the dataset; `https://<api>/health` should report
    `"db": "postgresql"`.

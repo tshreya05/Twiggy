@@ -1,5 +1,8 @@
 """Application settings, read from environment variables or the repo's .env file."""
 
+import logging
+import os
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 
@@ -8,6 +11,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SQLITE_URL = f"sqlite:///{(REPO_ROOT / 'twiggy_dev.db').as_posix()}"
+
+DEFAULT_JWT_SECRET = "dev-only-insecure-secret-change-me"
+# Readable in this public repository, so anyone could sign a login with them.
+PUBLIC_SECRETS = (DEFAULT_JWT_SECRET, "change-me-to-a-long-random-string")
 
 
 class Settings(BaseSettings):
@@ -21,7 +28,7 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("DATABASE_URL", "NEON_DATABASE_URL", "POSTGRES_URL"),
     )
-    jwt_secret: str = Field(default="dev-only-insecure-secret-change-me", validation_alias="JWT_SECRET")
+    jwt_secret: str = Field(default=DEFAULT_JWT_SECRET, validation_alias="JWT_SECRET")
     jwt_ttl_hours: int = 24 * 7
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY"))
     gemini_model: str = Field(default="gemini-3.5-flash-lite", validation_alias="GEMINI_MODEL")
@@ -57,3 +64,15 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def check_jwt_secret(settings: Settings, env: Mapping[str, str] = os.environ) -> None:
+    """Refuse to start a deployed server (Vercel, Render) whose login secret is missing or public. Local
+    development only gets a warning."""
+    secret = settings.jwt_secret.strip()
+    if secret and secret not in PUBLIC_SECRETS:
+        return
+    message = "JWT_SECRET is missing or is the example value, so anyone could forge a login. Set a long random string."
+    if env.get("VERCEL") or env.get("RENDER"):
+        raise RuntimeError(message)
+    logging.getLogger("twiggy.config").warning(message)

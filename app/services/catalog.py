@@ -7,6 +7,7 @@ from app.db.models import Dish, Restaurant, User
 from app.schemas.tools import GetMenuOutput, MenuDish, RestaurantSummary, SearchRestaurantsOutput
 from app.services import geo
 from app.services.allergens import dish_allergens
+from app.services.cart import cart_eta
 from app.services.errors import NotFound
 from app.services.guardrails import contains_egg, dish_violations
 
@@ -57,6 +58,8 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
         q = (query or "").strip().lower()
         # Only dishes this user can actually order (diet + allergens), so search agrees with get_menu.
         matching = [d for d in r.dishes if _dish_matches(d, **dish_filters) and not dish_violations(user, d)]
+        if max_eta_min is not None:  # a slow dish can take longer than the restaurant's usual time
+            matching = [d for d in matching if cart_eta(user, r, [d]) <= max_eta_min]
         if q:
             name_hit = q in r.name.lower() or q in r.cuisine.lower()
             dish_hits = [d for d in matching if q in f"{d.name} {d.cuisine}".lower()]
@@ -100,7 +103,7 @@ def get_menu(db: Session, user: User, restaurant_id: str, *, veg_only: bool = Fa
         dishes.append(MenuDish(
             dish_id=d.id, name=d.name, cuisine=d.cuisine, veg_type=d.veg_type, veg=d.veg, jain_friendly=d.jain_friendly,
             contains_egg=contains_egg(d), spice_level=d.spice_level, allergens=dish_allergens(d),
-            price_inr=d.price_inr, prep_time_min=d.prep_time_min, rating=d.rating,
+            price_inr=d.price_inr, prep_time_min=d.prep_time_min, eta_min=cart_eta(user, r, [d]), rating=d.rating,
             safe_for_user=not v, blocked_reasons=[m for _, m in v],
         ))
     return GetMenuOutput(restaurant_id=r.id, restaurant_name=r.name, is_open=r.open, eta_min=eta,

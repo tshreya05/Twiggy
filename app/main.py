@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import account, cart, chat, orders, restaurants, voice
 from app.api import eval as eval_api
-from app.config import get_settings
+from app.config import check_jwt_secret, get_settings
 from app.data.loader import ensure_seeded
 from app.mcp.server import build_mcp_app, mcp
 from app.services.errors import TwiggyError
@@ -22,6 +22,7 @@ mcp_app = build_mcp_app()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    check_jwt_secret(get_settings())
     ensure_seeded()
     async with mcp.session_manager.run():
         yield

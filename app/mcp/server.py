@@ -105,7 +105,9 @@ async def search_restaurants(
     veg_only: Annotated[bool, Field(description="Only restaurants with vegetarian dishes matching the filters.")] = False,
     max_price: Annotated[int | None, Field(ge=0, description="Only count dishes at or below this price (INR).")] = None,
     min_rating: Annotated[float | None, Field(ge=0, le=5, description="Restaurant rating at least this (0-5).")] = None,
-    max_eta_min: Annotated[int | None, Field(ge=1, description="Delivery ETA in minutes must be at most this.")] = None,
+    max_eta_min: Annotated[int | None, Field(ge=1, description="Delivery ETA in minutes must be at most this. "
+                                                                   "Only dishes that arrive in time are counted; "
+                                                                   "on the menu, check each dish's eta_min.")] = None,
     min_spice: Annotated[int | None, Field(ge=0, le=5, description="Spice level 0-5; 3+ is 'spicy'.")] = None,
     max_spice: Annotated[int | None, Field(ge=0, le=5, description="Spice level at most this; 0-1 is mild.")] = None,
     open_now_only: Annotated[bool, Field(description="Hide closed restaurants (they are listed by default, marked "

@@ -61,6 +61,8 @@ class MenuDish(BaseModel):
     allergens: list[str]
     price_inr: int
     prep_time_min: int
+    eta_min: int = Field(description="Delivery time in minutes if this dish is ordered. Can be longer than the "
+                                     "restaurant's own eta_min.")
     rating: float
     safe_for_user: bool = Field(description="False if this dish breaks the user's diet or allergens.")
     blocked_reasons: list[str] = Field(default_factory=list)

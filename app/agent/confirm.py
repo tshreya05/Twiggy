@@ -23,6 +23,11 @@ def _hindi(*words: str) -> re.Pattern:
 _YES_HI = _hindi("हाँ", "हां", "हा", "जी", "ठीक है", "ओके", "यस", "कर दो", "कर दीजिए", "कर दीजिये", "पक्का", "कन्फर्म")
 _NO_HI = _hindi("नहीं", "नही", "ना", "मत", "रुको", "रुकिए", "रुक", "बाद में", "बदल", "बदलो", "हटा", "हटाओ", "कैंसल",
                 "कैंसिल", "रद्द", "नो", "लेकिन", "दूसरा", "दूसरी")
+# A question, or a request for something more: not consent to the order as previewed.
+_UNSURE = re.compile(
+    r"\?|\b(what|what's|how|why|when|where|which|who|tell me|show|is (it|this|that|there)|does it|will it|"
+    r"add|also|too|extra|another|more|plus|aur|bhi|kya|kitn[aei]|kab|kaise|kaun|batao|dikhao)\b", re.I)
+_UNSURE_HI = _hindi("क्या", "कितना", "कितनी", "कितने", "कब", "कैसे", "कौन", "बताओ", "बताइए", "दिखाओ", "और", "भी")
 _CANCEL_HI = _hindi("कैंसल", "कैंसिल", "रद्द")
 # Asking for something to be put in the cart. "I want", "get me" and a bare dish name are requests for
 # suggestions: Genie proposes a dish and asks first.
@@ -41,9 +46,11 @@ _CANCEL = re.compile(r"\b(cancel|call off|don'?t want (it|the order)|stop the or
 
 def is_affirmative(message: str) -> bool:
     """True for a clear yes ("yes", "Yes, place the order for ₹2,176", "ok go ahead"); false if any
-    hesitation or change is mixed in ("yes but remove the raita", "no", "wait")."""
+    hesitation, change, question or extra is mixed in ("yes but remove the raita", "ok how long will it take?",
+    "yes add a coke too"). When in doubt it says no: Genie then asks again, which costs one more message."""
     yes = _YES.search(message) or _YES_HI.search(message)
-    return bool(yes) and not (_NO.search(message) or _NO_HI.search(message))
+    unclear = (_NO, _NO_HI, _UNSURE, _UNSURE_HI)
+    return bool(yes) and not any(p.search(message) for p in unclear)
 
 
 def parse_amount(message: str) -> int | None:

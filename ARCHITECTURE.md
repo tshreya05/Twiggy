@@ -68,7 +68,8 @@ cart/order query filters by it. Someone else's order id returns "not found", so 
 `POST /api/eval/token`, `/api/auth/signup` and `/api/auth/login` issue an HS256 JWT: `sub` = user id,
 `aud` = `twiggy`, `iss` = `twiggy-commerce`, 7-day expiry. `/mcp` checks it on every request
 through the MCP SDK's bearer middleware (`TokenVerifier`); the REST routes check the same token.
-Missing or invalid token → HTTP 401.
+Missing or invalid token → HTTP 401. A server deployed on Vercel or Render refuses to start when `JWT_SECRET` is
+missing or is one of the example values in this repository.
 
 Passwords are hashed with bcrypt (minimum 8 characters, at most 72 bytes). A login with an unknown
 email returns the same error as a wrong password and still runs a bcrypt check, so neither the
@@ -89,7 +90,8 @@ eta_min     = prep_min + travel_min + 5             # 5 min pickup + drop-off
 - `prep_min` = restaurant `prep_time_min` in search results and menus; for a cart,
   `max(restaurant prep_time_min, slowest dish prep_time_min in the cart)`.
 - The user's location is their city centre until addresses are geocoded (`CITY_CENTRES` in `geo.py`).
-- Search covers the user's city only.
+- Search covers the user's city only. `max_eta_min` counts only dishes that arrive in time, using the cart formula for
+  each dish; menus show each dish's own `eta_min`.
 
 - `open_hours` is shown but not enforced; only `is_open: false` stops orders (as the dataset README says).
 
@@ -205,7 +207,7 @@ Consent is checked in code, not left to the prompt:
 | The model asks to… | Code allows it only if… |
 |---|---|
 | `add_to_cart` | the user asked to order or add something, is changing their cart, or is answering about a dish shown in an earlier turn (not a question, a "no" or "show me options"). "I want something healthy" gets a suggestion and a question, not a full cart. |
-| `place_order` | a preview was shown in an **earlier** turn, nothing new has been suggested since, and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no"). The `confirmation_id` comes from the stored preview, not from the model. |
+| `place_order` | a preview was shown in an **earlier** turn, nothing new has been suggested since, and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no", a question such as "ok how long will it take?", or an extra such as "yes add a coke too"). The `confirmation_id` comes from the stored preview, not from the model. |
 | `place_order` with a high-value total | the user's own message states the exact total ("Yes, place the order for ₹2,176"). Code sets `amount_confirmed`; whatever the model passes is ignored. |
 | `cancel_order` | the user's latest message asks to cancel. |
 
