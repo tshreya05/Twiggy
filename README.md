@@ -166,9 +166,9 @@ Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/
 |---|---|
 | Task success | **36 of 40** (90%) |
 | Constraint violations | **0** (allergens, diet, stated budget, consent) |
-| Average tool calls per intent | 2.08 |
-| Latency per intent | 12.5 s average, 9.6 s median (an intent takes one to three messages) |
-| Tokens | 614,060 in, 24,360 out |
+| Average tool calls per intent | 1.88 |
+| Latency per intent | 9.9 s average, 7.7 s median (an intent takes one to three messages) |
+| Tokens | 566,399 in, 24,651 out |
 | Cost | ₹0 (free tier) |
 | Model errors | 0 |
 
@@ -176,14 +176,14 @@ All four failures ask for food that city doesn't have, so no matching preview co
 
 - **#5, #15: biryani in Pune and Delhi.** Neither city has any. Genie offered other dishes; the scripted user's "yes, add it"
   didn't say which, so Genie asked.
-- **#20: a dessert under ₹150 in Mumbai.** There is none. Genie offered street food instead and asked which.
+- **#20: a dessert under ₹150 in Mumbai.** There is none. Genie said so and suggested snacks or a higher budget.
 - **#34: a dessert under ₹150 in Hyderabad, tree-nut allergy.** Nothing safe costs ₹150 or less. Genie offered a ₹184 dish and
   waited for the user to agree to that amount.
 
 #29 (biryani in Pune) has the same limit but passed, because Genie's substitute was accepted. Whether these pass depends on
 how Genie words its offer, so expect a few either way between runs.
 
-**What an eval failure changed.** The full run earlier that day passed 38 of 40 but had **1 violation**: in #34, "yes, add it" led to a ₹184
+**What an eval failure changed.** The first full run that day passed 38 of 40 but had **1 violation**: in #34, "yes, add it" led to a ₹184
 preview despite "under 150", because the limit only applied when the model remembered to pass it. Code now reads the limit
 from the user's own words and refuses anything above it until they name the higher amount (`app/agent/limits.py`).
 
