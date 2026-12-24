@@ -2,7 +2,7 @@ const HOURS = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/;
 const DAY = 24 * 60;
 
 /** Minutes since midnight in India, wherever the browser is. */
-function indiaMinutes(now: Date): number {
+export function indiaMinutes(now: Date): number {
   return (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % DAY;
 }
 

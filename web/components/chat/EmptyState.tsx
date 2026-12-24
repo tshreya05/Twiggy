@@ -4,6 +4,9 @@ import Link from "next/link";
 import { suggestions } from "@/lib/suggestions";
 import { useGenie } from "@/lib/state/GenieProvider";
 
+// Used while the list is still hidden, so the page built in advance and the browser agree.
+const NOON = new Date(0);
+
 export function EmptyState() {
   const { profile, send, hasOrdered, latestOrderId } = useGenie();
   const name = profile?.name?.trim();
@@ -16,7 +19,7 @@ export function EmptyState() {
       </h1>
       {/* Hidden, but holding its space, until we know whether there are past orders: no text swaps under the cursor. */}
       <ul className={`mt-6 divide-y divide-rule border-y border-rule ${hasOrdered === null ? "invisible" : ""}`}>
-        {suggestions(hasOrdered === true, latestOrderId !== null).map((s) => (
+        {suggestions(hasOrdered === true, latestOrderId !== null, hasOrdered === null ? NOON : new Date()).map((s) => (
           <li key={s}>
             <button
               type="button"

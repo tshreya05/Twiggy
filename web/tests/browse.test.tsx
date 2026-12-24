@@ -7,7 +7,7 @@ import { loadState, saveState } from "@/lib/api/mock/store";
 import { tokenStore } from "@/lib/api/token";
 import type { MenuDish } from "@/lib/api/types";
 import { browseFilters, menuOrder } from "@/lib/browse";
-import { suggestions } from "@/lib/suggestions";
+import { mealNow, suggestions } from "@/lib/suggestions";
 
 const api = new MockApi();
 vi.mock("@/lib/api", () => ({ getApi: () => api }));
@@ -118,8 +118,18 @@ describe("browse rules", () => {
   });
 
   it("suggests the usual and tracking only when they make sense", () => {
-    expect(suggestions(false, false).join()).not.toMatch(/usual|Track/);
-    expect(suggestions(true, true)).toEqual(expect.arrayContaining(["Get me the usual", "Track my order"]));
+    const now = new Date("2026-12-24T07:00:00Z");
+    expect(suggestions(false, false, now).join()).not.toMatch(/usual|Track/);
+    expect(suggestions(true, true, now)).toEqual(expect.arrayContaining(["Get me the usual", "Track my order"]));
+  });
+
+  it("suggests a meal by the time in India", () => {
+    const at = (utc: string) => mealNow(new Date(`2026-12-24T${utc}:00Z`));
+    expect(at("03:30")).toMatch(/breakfast/); // 9 am
+    expect(at("07:00")).toMatch(/lunch/); // 12:30 pm
+    expect(at("11:30")).toMatch(/snack/); // 5 pm
+    expect(at("15:00")).toMatch(/dinner/); // 8:30 pm
+    expect(at("20:00")).toMatch(/late-night/); // 1:30 am
   });
 
   it("mock: a new cart replaces the old one, and a refused dish keeps it", async () => {

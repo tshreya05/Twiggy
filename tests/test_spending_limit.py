@@ -138,3 +138,38 @@ def test_the_dish_offered_over_the_limit_also_arrives_in_time(chat, make_token):
     chat(t, "something under ₹20 within 30 minutes", llm)
     note = json.dumps(llm.seen, ensure_ascii=False).split("(dish_id ")[1]
     assert int(note.split("about ")[1].split(" min")[0]) <= 30
+
+
+@pytest.mark.parametrize("where", ["add_to_cart", "preview_order"])
+def test_the_usual_budget_is_not_a_stated_limit(chat, make_token, where):  # noqa: F811
+    """Eval #8, 24 Dec: over the profile budget the preview is shown and asks for the amount; it isn't refused."""
+    t = make_token(diet="veg", allergens=[], city="Pune", budget=500)
+    add = dict(dish_id="D2208", quantity=2)  # 544
+    calls = [call("add_to_cart", preview=True, max_total_inr=500, **add)] if where == "add_to_cart" else \
+        [call("add_to_cart", **add), call("preview_order", max_total_inr=500)]
+    events, conv = chat(t, "order two jeera rice", FakeLLM(calls))
+    assert next(d for e, d in events if e == "preview_ready")["requires_extra_confirmation"]
+    events, _ = chat(t, "yes", FakeLLM(), conv)
+    assert "order" not in [e for e, _ in events]
+    events, _ = chat(t, "Yes, place the order for ₹544", FakeLLM(), conv)
+    assert "order" in [e for e, _ in events]
+
+
+def test_a_stated_limit_equal_to_the_budget_still_holds(chat, make_token):  # noqa: F811
+    t = make_token(diet="veg", allergens=[], city="Pune", budget=500)
+    events, _ = chat(t, "order two jeera rice under 500", FakeLLM(
+        [call("add_to_cart", dish_id="D2208", quantity=2, preview=True, max_total_inr=500)], [text("Too much.")]))
+    assert "preview_ready" not in [e for e, _ in events]
+
+
+def test_numbers_sent_as_text_are_read(chat, make_token):  # noqa: F811
+    """Eval #21, 24 Dec: the model sent max_price as "350" and the turn crashed."""
+    t = make_token(diet="veg", allergens=[], city="Pune", budget=1000)
+    events, _ = chat(t, "jeera rice under 300", FakeLLM([call("search_restaurants", query="jeera rice", max_price="350")], [text("Here.")]))
+    assert tool_ends(events)[0]["ok"] and next(d for e, d in events if e == "tool_start")["args"]["max_price"] == 300
+    events, _ = chat(t, "order jeera rice under 300", FakeLLM(
+        [call("add_to_cart", dish_id="D2208", quantity="2", preview=True)], [text("Too much.")]))
+    assert not tool_ends(events)[0]["ok"]  # 544: the limit counts the quantity
+    from app.agent.genie import call_args
+    assert call_args({"args": {"max_price": "₹1,500", "min_rating": "4.5", "limit": 5.0, "max_spice": None, "min_spice": "hot",
+                               "query": "7"}}) == {"max_price": 1500, "min_rating": 4.5, "limit": 5, "query": "7"}

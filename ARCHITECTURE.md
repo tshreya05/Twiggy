@@ -136,6 +136,9 @@ ETA = 15 + 6 + 5 = **26 min**.
 - **High value**: totals strictly above ₹2,000 need the amount confirmed (`amount_confirmed=true`).
 - **Closed restaurants** are rejected in the service layer.
 - `get_menu` hides unsafe dishes by default, so the model rarely even sees them.
+- **Menus on the web show everything.** Browse and the "Full menu" button in chat list all 25 dishes of a restaurant, as in the
+  dataset (`include_unsafe=true` on the REST routes). Dishes that break the diet or allergies come last, faded, with the
+  reason, and can't be added; `add_to_cart` refuses them anyway.
 
 ## Voice input
 
@@ -207,8 +210,11 @@ the total the user ticked and the server compares it with the stored one; it nev
   something safe.
 - **Replies without the model.** Gemini's free limit counts requests, so the app writes two replies itself
   (`preview_reply`, `placed_reply`): the cart and "Shall I place the order?" after a plain add or change, and the
-  confirmation after a bare "yes" to it. The yes goes through the same gate and `place_order` tool. Questions, searches,
-  refusals, and chats in Hindi or Hinglish still go to the model.
+  confirmation after a bare "yes" ("haan", "theek hai") to it, in English or Hinglish. The yes goes through the same gate and
+  `place_order` tool. Questions, searches, refusals and other scripts still go to the model.
+- **Time of day.** The start screen's first suggestion follows the time in India (`web/lib/suggestions.ts`). Genie's prompt has
+  the time and the cuisines the user's city really has, so "what should I eat now?" gets a suggestion that suits both.
+- **Payment** is cash on delivery only; the review, the receipt and Genie's fixed replies say so.
 - **The same request again.** "chaat", then something else, then "back to chaat": the reply is kept per conversation (the
   last 8 search-only turns, see `app/agent/repeat.py`) and given again without the model. The searches run again first; if
   any price, time or restaurant differs, the model answers afresh. A changed profile or person clears them.
@@ -226,6 +232,7 @@ Consent is checked in code, not left to the prompt:
 | The model asks to… | Code allows it only if… |
 |---|---|
 | `add_to_cart` | the user asked to order or add something, is changing their cart, or is answering about a dish shown in an earlier turn (not a question, a "no" or "show me options"). "I want something healthy" gets a suggestion and a question, not a full cart. |
+| `add_to_cart` for "the first one you mentioned" | Genie has suggested dishes in only one reply since the last choice. After two or more, that could mean different dishes, so Genie must name them and ask (once). |
 | `place_order` | a preview was shown in an **earlier** turn, nothing new has been suggested since, and the user's latest message is a clear yes ("yes", "ok go ahead"; not "yes but…", "wait", "no", a question such as "ok how long will it take?", or an extra such as "yes add a coke too"). The `confirmation_id` comes from the stored preview, not from the model. |
 | `place_order` with a high-value total | the user's own message states the exact total ("Yes, place the order for ₹2,176"). Code sets `amount_confirmed`; whatever the model passes is ignored. |
 | anything over a stated limit ("under 300") | the user names the higher amount ("Yes, ₹340 is fine"), gives a new limit or drops it. Code reads the limit from the user's words, keeps it in the conversation until an order is placed, caps `max_price` in searches, and passes it to `preview_order`, whatever the model sends. |
@@ -243,7 +250,8 @@ prompt tells the model they are data.
 
 **Model.** `GEMINI_MODEL`, default `gemini-3.5-flash-lite` (fast, with a usable free quota). The client
 retries on 429 and 5xx. Small models sometimes start a reply with a stray fragment line (e.g. "Status: OK"),
-so the first line is held back and dropped if it is a lone fragment.
+so the first line is held back and dropped if it is a lone fragment. If a reply starts with the model's own notes (dish ids, tool
+names), only what follows them is shown. Numbers the model sends as text are read as numbers.
 
 ## Ordering for someone else
 

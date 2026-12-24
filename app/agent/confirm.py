@@ -8,7 +8,7 @@ import re
 
 _YES = re.compile(
     r"\b(yes|yeah|yea|yep|yup|ya|haan|han|ji|sure|ok|okay|okk|confirm|confirmed|go ahead|place it|place the order|"
-    r"place order|order it|do it|please do|sounds good|perfect|go for it|book it|done)\b",
+    r"place order|order it|do it|please do|sounds good|perfect|go for it|book it|done|th?eek h(?:ai|e)|thik h(?:ai|e))\b",
     re.I,
 )
 _NO = re.compile(
@@ -55,9 +55,9 @@ def is_affirmative(message: str) -> bool:
 
 # What may stand around a yes without changing it.
 _POLITE = re.compile(r"\b(please|pls|thanks|thank you|genie|great|good|fine|it|that|the|order|place|now|for|go|ahead|"
-                     r"looks|is|that's)\b", re.I)
+                     r"looks|is|that's|kar ?do|kar d(?:ijiye|ena)|karo|de do|bhai|yaar)\b", re.I)
 _PLACE = re.compile(r"\bplace (it|the order|order|my order)\b", re.I)
-_ASKS = re.compile(r"\b(tell me|is (it|this|that|there)|does|will|can|could|why|when|where|who)\b", re.I)
+_ASKS = re.compile(r"\b(tell me|is (it|this|that|there)|does|will|can|could|why|when|where|who|kitn[aei]|kab|kais[aei]|kaun|ky[ou]n?|kahan?)\b", re.I)
 _HINGLISH = re.compile(
     r"\b(haan|han|ji|nahi|nahin|mat|aur|bhi|kya|hai|hain|kar|karo|kardo|chahiye|mujhe|mera|meri|mere|ek|wala|wali|wale|dikha\w*|"
     r"batao|mang(a|ao|wa\w*)|dedo|dena|lena|khana|accha|acha|theek|thik|bhai|yaar|jaldi|kuch|bhej\w*|pehla|pehli|"
@@ -79,9 +79,15 @@ def asks_something(message: str) -> bool:
     return only_looking(message) or bool(_ASKS.search(message))
 
 
-def in_english(messages: list[str]) -> bool:
-    """No Hindi, Hinglish or other script in the user's messages. The app's own fixed replies are in English only."""
-    return not any(_HINGLISH.search(m) or any(c.isalpha() and ord(c) > 0x24F for c in m) for m in messages)
+def reply_language(message: str, earlier: list[str]) -> str | None:
+    """The language of the app's own fixed replies: "en", "hinglish", or None when the model should write the reply
+    (another script, or an English request in a Hinglish chat). A bare yes keeps the chat's language."""
+    chat = [message, *earlier]
+    if any(c.isalpha() and ord(c) > 0x24F for m in chat for c in m):
+        return None
+    if not any(_HINGLISH.search(m) for m in chat):
+        return "en"
+    return "hinglish" if _HINGLISH.search(message) or is_only_yes(message) else None
 
 
 def parse_amount(message: str) -> int | None:
@@ -105,6 +111,15 @@ def asks_to_add(message: str) -> bool:
 def asks_to_edit(message: str) -> bool:
     """A change to what is already in the cart ("make it two", "swap the paneer")."""
     return bool(_EDIT.search(message) or _EDIT_HI.search(message))
+
+
+_FIRST = re.compile(r"\b(first|1st|pehl[aei]|earlier|previous)\b", re.I)
+_MENTIONED = re.compile(r"\b(you|mentioned|said|suggested|earlier|previous|before|bataya|bola|bole)\b", re.I)
+
+
+def means_an_earlier_one(message: str) -> bool:
+    """"The first one you mentioned", "the earlier one": after several suggestions this could be more than one dish."""
+    return bool(_FIRST.search(message) and _MENTIONED.search(message))
 
 
 def only_looking(message: str) -> bool:

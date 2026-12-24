@@ -373,3 +373,16 @@ def test_done_event_reports_usage(client, chat, make_token):
     events, _ = chat(make_token(), "food?", llm)
     usage = events[-1][1]["usage"]
     assert usage == {"model_calls": 2, "tool_calls": 1, "input_tokens": 200, "output_tokens": 14}
+
+
+def test_the_models_notes_are_not_shown():
+    """Eval #21, 24 Dec: the reply began with the model's notes, dish ids included."""
+    def through(*chunks):
+        f = genie.LeadFilter()
+        return "".join(f.feed(c) for c in chunks) + f.flush()
+    reply = "How about Chole Bhature from Sweet Kitchen 81 for ₹272? Shall I add it?"
+    assert through("oid: D2013 (Jeera Rice) at Sweet Kitchen 81.\nAlternative: D2008.\n",
+                   "Chole Bhature was in best_dishes, so it's safe! Let's check it.", reply) == reply
+    assert through("oid: D20", "13 Jeera Rice.\n", reply) == reply
+    assert through("Let me see.", " ", reply) == "Let me see. " + reply
+    assert through("D2013 is Jeera Rice.") == "D2013 is Jeera Rice."  # nothing else to show

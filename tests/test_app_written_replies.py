@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agent.confirm import in_english, is_only_yes
+from app.agent.confirm import is_affirmative, is_only_yes, reply_language
 from app.db.models import Order
 from app.db.session import session_scope
 from tests.test_day5_genie import FakeLLM, call, chat, names, text, tool_ends  # noqa: F401
@@ -64,8 +64,9 @@ def test_over_budget_and_the_ten_limit_are_said(previewed):
     assert "over the usual budget of ₹300" in said(events) and "10 is the most of one dish" in said(events)
 
 
-@pytest.mark.parametrize("message", ["order jeera rice, is it spicy?", "jeera rice order kar do", "order jeera rice, tell me if it's good"])
-def test_questions_and_hinglish_go_to_the_model(previewed, message):
+@pytest.mark.parametrize("message", ["order jeera rice, is it spicy?", "order jeera rice, tell me if it's good", "jeera rice order karo, kitna spicy hai",
+                                     "जीरा राइस ऑर्डर कर दो"])
+def test_questions_and_hindi_script_go_to_the_model(previewed, message):
     _, _, events = previewed(message)
     assert calls(events) == 2 and said(events) == "From the model."
 
@@ -80,7 +81,7 @@ def test_a_search_or_refusal_in_the_turn_goes_to_the_model(chat, make_token):  #
     assert calls(events) == 2 and said(events) == "One is missing."
 
 
-@pytest.mark.parametrize("message", ["yes but make it two", "yes, how long?", "yes add a coke", "no", "haan", "yes 2", "yes to Delhi"])
+@pytest.mark.parametrize("message", ["yes but make it two", "yes, how long?", "yes add a coke", "no", "haan do", "haan aur ek", "haan mat karo", "haan rehne do", "yes 2", "yes to Delhi"])
 def test_anything_but_a_bare_yes_goes_to_the_model(chat, previewed, message):  # noqa: F811
     t, conv, _ = previewed()
     before = orders()
@@ -129,5 +130,31 @@ def test_reading_a_bare_yes_and_the_language():
         assert is_only_yes(m), m
     for m in ("yes for Mum", "yes the first one", "place", "good", "ok 3"):
         assert not is_only_yes(m), m
-    assert in_english(["order dal for ₹200", "yes"])
-    assert not in_english(["हाँ"]) and not in_english(["theek hai"]) and not in_english(["ஆம்"])
+    for m in ("haan", "haan ji", "theek hai", "haan kar do", "haan order kar do", "ok bhai"):
+        assert is_only_yes(m), m
+    for m in ("haan do kar do", "theek hai par mirchi kam", "haan ek aur", "order kar do"):
+        assert not is_only_yes(m), m
+    assert not is_affirmative("jeera rice order kar do")
+    assert reply_language("yes", ["order dal for ₹200"]) == "en"
+    assert reply_language("dal order kar do", []) == reply_language("yes", ["mujhe dal chahiye"]) == "hinglish"
+    assert reply_language("add a raita", ["mujhe dal chahiye"]) is None
+    assert reply_language("हाँ", []) is None and reply_language("yes", ["ஆம்"]) is None
+
+
+def test_a_hinglish_order_gets_hinglish_replies_without_the_model(chat, previewed):  # noqa: F811
+    t, conv, events = previewed("jeera rice order kar do")
+    assert calls(events) == 1 and "₹272" in said(events) and said(events).endswith("cash on delivery hai. Order place kar doon?")
+    before = orders()
+    events, _ = chat(t, "haan kar do", FakeLLM(), conv)
+    assert calls(events) == 0 and orders() == before + 1 and "₹272 cash ready" in said(events)
+
+
+def test_a_high_value_hinglish_order_still_needs_its_exact_amount(chat, previewed):  # noqa: F811
+    t, conv, events = previewed("jeera rice order kar do", budget=5000, quantity=8)
+    ask = "Yes, place the order for ₹2,176"
+    before = orders()
+    assert ask in said(events)
+    events, _ = chat(t, "haan", FakeLLM(), conv)
+    assert calls(events) == 0 and ask in said(events) and "confirm karna hoga" in said(events) and orders() == before
+    events, _ = chat(t, ask, FakeLLM(), conv)
+    assert calls(events) == 0 and orders() == before + 1 and "place ho gaya" in said(events)

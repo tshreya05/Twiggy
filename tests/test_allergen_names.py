@@ -62,7 +62,7 @@ def test_allergy_without_data_is_never_silent(client, make_token):
     ok, p = tool(client, t, "preview_order")
     assert ok and "can't check for sesame" in p["message"]
     with session_scope() as db:
-        assert "can't check for sesame" in _profile(db.get(User, verify_token(t)))["allergies"]
+        assert "can't check for sesame" in _profile(db, db.get(User, verify_token(t)))["allergies"]
 
 
 def test_no_warning_when_every_allergy_is_checked(client, make_token):

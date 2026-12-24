@@ -23,11 +23,12 @@ Orders are simulated. The first request after a quiet spell can take a few secon
 | Genie chat agent (Gemini) | `app/agent/` — `POST /api/chat` (SSE); UI in `web/` |
 | Evals | `evals/` |
 
-> **Status (23 Dec 2026):** all 8 MCP tools work end to end (checked with real MCP clients): search,
+> **Status (24 Dec 2026):** all 8 MCP tools work end to end (checked with real MCP clients): search,
 > menu, cart, preview with a single-use confirmation, place, track (simulated progress), cancel. Genie,
 > the chat agent, runs on Gemini behind `POST /api/chat` and streams into the web app: tool trace,
 > restaurant and dish cards, the cart panel, the preview card and the order tracker. Placing and
-> cancelling need the user's own words, checked in code. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
+> cancelling need the user's own words, checked in code. Bonus features: Hinglish, voice in and out, suggestions
+> by time of day, and ordering for someone else. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
 ## Run locally
@@ -61,7 +62,7 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 | `POST /api/auth/login {email, password}` → `{token}` | Sign in |
 | `GET /api/me`, `PUT /api/me` | Read / update profile: city, address, diet, allergens, budget |
 | `GET /api/restaurants` | Search the user's city (`query`, `cuisine`, `max_price`, `min_spice`, `min_rating`, `max_eta_min`). Same service as `search_restaurants` |
-| `GET /api/restaurants/{id}/menu` | Dishes that are safe for the user (`dish_query`, `max_price`, `min_spice`). Same service as `get_menu` |
+| `GET /api/restaurants/{id}/menu` | Dishes that are safe for the user (`dish_query`, `max_price`, `min_spice`), or every dish with the unsuitable ones marked (`include_unsafe=true`, which the web menus use). Same service as `get_menu` |
 | `GET /api/cart` | The cart (same as `view_cart`) |
 | `POST /api/cart/items {dish_id, quantity, mode, clear_cart_first?}` | Same as `add_to_cart` |
 | `GET /api/orders`, `GET /api/orders/{id}` | The user's orders (newest first) / one order |
@@ -166,30 +167,37 @@ python -m evals.run --ids 1,5,6 --delay 6
 
 Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/results/latest.md`.
 
-**Full run on the current code, 23 Dec 2026, `gemini-3.5-flash-lite`, all 40 sample intents:**
+**Full run, 24 Dec 2026, `gemini-3.5-flash-lite`, all 40 sample intents:**
 
 | Metric | Result |
 |---|---|
-| Task success | **36 of 40** (90%) |
+| Task success | **37 of 40** (92.5%) |
 | Constraint violations | **0** (allergens, diet, stated budget, consent) |
-| Average tool calls per intent | 1.88 |
-| Latency per intent | 9.9 s average, 7.7 s median (an intent takes one to three messages) |
-| Tokens | 566,399 in, 24,651 out |
+| Average tool calls per intent | 2.12 |
+| Latency per intent | 10.5 s average, 7.9 s median (an intent takes one to three messages) |
+| Tokens | 333,058 in, 22,153 out (23 Dec: 566,399 in) |
 | Cost | ₹0 (free tier) |
 | Model errors | 0 |
 
-All four failures ask for food that city doesn't have, so no matching preview could be shown:
+The three failures:
 
-- **#5, #15: biryani in Pune and Delhi.** Neither city has any. Genie offered other dishes; the scripted user's "yes, add it"
-  didn't say which, so Genie asked.
-- **#20: a dessert under ₹150 in Mumbai.** There is none. Genie said so and suggested snacks or a higher budget.
-- **#34: a dessert under ₹150 in Hyderabad, tree-nut allergy.** Nothing safe costs ₹150 or less. Genie offered a ₹184 dish and
-  waited for the user to agree to that amount.
+- **#20 and #34: a dessert under ₹150 in Mumbai and Hyderabad.** Nothing in the dataset fits. Genie said so and offered something else.
+- **#7: a dairy-free vegetarian dinner under ₹350.** Genie offered three dishes, the scripted user said "yes, add it", and Genie asked which.
+  It passed in the run before, so expect a few either way between runs: it depends on how Genie words its offer.
 
-#29 (biryani in Pune) has the same limit but passed, because Genie's substitute was accepted. Whether these pass depends on
-how Genie words its offer, so expect a few either way between runs.
+**That was the third run of the day, and the first two found bugs:**
 
-**What an eval failure changed.** The first full run that day passed 38 of 40 but had **1 violation**: in #34, "yes, add it" led to a ₹184
+1. **34 of 40, 0 violations.** In #8, #15 and #29 the total was over the user's usual ₹500 budget, and the model passed that budget as if
+   the user had said "under 500", so no preview was shown. Code now tells the two apart: over the usual budget, the preview appears and
+   asks for the exact amount.
+2. **Crashed at #21** (the first 20 passed): the model sent a price as text. Numbers sent as text are now read.
+
+Reading the replies of the final run showed one more problem that the score misses: #21 passed, but its reply began with the model's
+own notes. These are now removed before the user sees them. That small change came after the run and is covered by a test, not by a new full run.
+
+**23 Dec: 36 of 40, 0 violations.** All four failures (#5, #15, #20, #34) asked for food those cities don't have.
+
+**What an eval failure changed.** The first full run on 23 Dec passed 38 of 40 but had **1 violation**: in #34, "yes, add it" led to a ₹184
 preview despite "under 150", because the limit only applied when the model remembered to pass it. Code now reads the limit
 from the user's own words and refuses anything above it until they name the higher amount (`app/agent/limits.py`).
 
@@ -219,4 +227,5 @@ Neon wake up. (`render.yaml` is an alternative setup for Render.)
 
 ## Docs
 
+- [docs/walkthrough.md](docs/walkthrough.md): why the confirmation id lives in code, how Genie decides to ask or act, one eval failure and what changed
 - [ARCHITECTURE.md](ARCHITECTURE.md) — design, data model, ETA formula, guardrails, confirmation gate

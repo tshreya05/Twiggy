@@ -33,6 +33,7 @@ from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.agent import find, limits, offline, repeat
 from app.agent.confirm import (
@@ -40,15 +41,16 @@ from app.agent.confirm import (
     asks_to_cancel,
     asks_to_edit,
     asks_something,
-    in_english,
     is_affirmative,
     is_only_yes,
+    means_an_earlier_one,
     only_looking,
     parse_amount,
+    reply_language,
     says_place,
 )
 from app.agent.gemini import LLM, LLMError
-from app.db.models import Conversation, Person, User
+from app.db.models import Conversation, Person, Restaurant, User
 from app.db.session import session_scope
 from app.mcp.server import mcp
 from app.schemas.tools import OrderView
@@ -110,8 +112,11 @@ Suggesting and adding
   said how many ("for two"), give that quantity and its total. When they agree or pick one, add it with preview=true.
 - If a request is too vague to act on ("something nice", "make it two" with an empty cart), ask the user one short question
   instead of guessing.
+- The default budget is not a limit: preview anyway, and the app asks them to confirm the amount.
 - Spending limit ("under 300"): it covers the whole cart. Pass it as max_price when searching and max_total_inr when
   previewing. If nothing fits, give the cheapest option's price and say it is over; they must name that amount to go ahead.
+- "What should I eat now?" or a meal without a dish ("a snack", "breakfast"): search one of the city's cuisines that suits
+  the time below, and mention the time. Meals are not in dish names, so don't say one wasn't found.
 - "Make it two" sets the quantity. "Swap X for something less spicy / cheaper / without dairy": replace X with a different dish
   (not another size, unless nothing else fits), keep the quantity, and say what changed.
 - "The usual", "same as last time", "reorder": call past_orders first. The usual is the first most_ordered dish with
@@ -121,7 +126,7 @@ Suggesting and adding
 
 Ordering, always in this order
 1. add_to_cart (one restaurant per cart; several dishes can go in one step).
-2. Preview (preview=true, or preview_order for a cart already built). Give items, total and ETA in a line or two, ask if you should
+2. Preview (preview=true, or preview_order for a cart already built). Give items, total, ETA and "cash on delivery" in a line or two, ask if you should
    place it, then stop. Never place in the same turn as a preview.
 3. After they say yes: place_order.
 4. If requires_extra_confirmation, first ask for the exact amount: "Reply 'Yes, place the order for ₹2,176' to confirm."
@@ -134,7 +139,7 @@ The user: {name}. Profile (from their account, trusted):
 - Diet: {diet}
 - Allergies: {allergies}
 - Default budget: ₹{budget} per order
-- City: {city}; delivery address: {address}
+- City: {city} (cuisines: {cuisines}); delivery address: {address}
 Now: {today} (IST)."""
 
 
@@ -206,6 +211,24 @@ async def search_extras(user_id: str, args: dict, result: dict) -> dict:
     except Exception:
         log.exception("search extras failed")
         return {"dishes": {}, "etas": {}, "closest": [], "note": ""}
+
+
+NUMBERS = {"quantity", "limit", "max_price", "max_total_inr", "max_eta_min", "min_spice", "max_spice", "min_rating"}
+
+
+def call_args(fc: dict) -> dict:
+    """A function call's arguments. The model sometimes writes a number as text ("150", "₹1,500") or leaves it null."""
+    args = {k: v for k, v in (fc.get("args") or {}).items() if v is not None}
+    for k in NUMBERS & args.keys():
+        if isinstance(args[k], str):
+            m = re.fullmatch(r"\D{0,4}?(\d[\d,]*(?:\.\d+)?)\s*", args[k])
+            if not m:
+                del args[k]  # no number in it: as if it wasn't given
+                continue
+            args[k] = float(m.group(1).replace(",", ""))
+        if isinstance(args[k], float) and args[k].is_integer():
+            args[k] = int(args[k])
+    return args
 
 
 async def call_tool(user_id: str, name: str, args: dict) -> tuple[bool, dict | str]:
@@ -392,22 +415,36 @@ def named_cards(reply: str, found: dict[str, dict]) -> list[Event]:
 # ---------------------------------------------------------------- output hygiene
 
 _JUNK_LINE = re.compile(r"^[\w-]{1,16}(:\s*[\w-]{1,16})?$")
+# Ids and tool names are never meant for the user: a reply that starts with them starts with the model's own notes.
+_NOTES = re.compile(r"\b(D\d{4}|R\d{3}|best_dishes|search_restaurants|get_menu|add_to_cart|preview_order)\b")
+_NOTE_BREAK = re.compile(r"\n+|(?<=[.!?])(?=[A-Z])")  # a new line, or "...Kitchen 81.How about" where the reply was glued on
+
+
+def without_notes(text: str) -> str:
+    """The reply after the model's notes to itself; everything if no reply can be told apart from them."""
+    parts = _NOTE_BREAK.split(text)
+    last = max((i for i, p in enumerate(parts) if _NOTES.search(p)), default=-1)
+    return "\n\n".join(p for p in parts[last + 1:] if p.strip()) or text
 
 
 class LeadFilter:
     """Small models sometimes start a reply with a stray fragment line ("Status: OK", "isons") after
     reading tool results. Hold back the start of each reply until its first line is known, and drop that
-    line if it is a lone fragment: at most two short tokens and no sentence punctuation."""
+    line if it is a lone fragment: at most two short tokens and no sentence punctuation. A reply that starts with the
+    model's notes is held back to its end, and only what follows the notes is shown."""
 
     HOLD = 48
 
     def __init__(self):
-        self.buf, self.decided = "", False
+        self.buf, self.decided, self.notes = "", False, False
 
     def feed(self, text: str) -> str:
         if self.decided:
             return text
         self.buf += text
+        self.notes = self.notes or bool(_NOTES.search(self.buf))
+        if self.notes:
+            return ""
         if "\n" in self.buf:
             first, rest = self.buf.split("\n", 1)
             if not rest.strip() and len(self.buf) < 2 * self.HOLD:
@@ -424,7 +461,7 @@ class LeadFilter:
         return ""
 
     def flush(self) -> str:
-        out, self.buf, self.decided = self.buf, "", True
+        out, self.buf, self.decided = without_notes(self.buf) if self.notes else self.buf, "", True
         return out
 
 
@@ -494,7 +531,13 @@ def _limit_problem(user_id: str, adds: list[dict], state: dict, message: str) ->
 
 async def may_add(user_id: str, args: dict, state: dict, message: str) -> str | None:
     """None when the user's own words allow this add; otherwise the refusal for the model."""
-    if args.get("quantity") == 0 or asks_to_add(message):
+    if args.get("quantity") == 0:
+        return None
+    if state.get("suggested", 0) > 1 and means_an_earlier_one(message) and state.get("asked_which") != state["turn"] - 1:
+        state["asked_which"] = state["turn"]
+        return ("GATE: nothing was added. You recommended different dishes in different replies, so this could mean the first dish "
+                "of your first reply or of your latest one. Name both, each with restaurant and price, and ask which.")
+    if asks_to_add(message):
         return None
     ok, cart = await call_tool(user_id, "view_cart", {})
     in_cart = {i["dish_id"] for i in cart["items"]} if ok else set()
@@ -522,13 +565,15 @@ def remember(name: str, result: dict, state: dict) -> None:
         # A changed cart or a placed order makes the old preview useless. After new suggestions, "yes" is about
         # those, so it must not place the older order: that needs a fresh preview.
         state.pop("preview", None)
+        if name in ("add_to_cart", "place_order"):
+            state.pop("suggested", None)  # they chose; what comes next is a new round of suggestions
         if name == "place_order":
             state.pop("limit", None)  # it was for that order
 
 
 # ---------------------------------------------------------------- replies the app writes itself
 # Gemini's free limit counts requests, so the two most predictable replies don't use one. Anything less plain (a question,
-# a search in the same turn, a refusal, Hindi or Hinglish) is left to the model.
+# a search in the same turn, a refusal, Hindi script) is left to the model. They exist in English and Hinglish.
 
 SIMPLE_TOOLS = {"add_to_cart", "view_cart", "preview_order"}
 
@@ -537,48 +582,69 @@ def _for_whom(name: str | None) -> str:
     return f" for {name}" if name else ""
 
 
-def amount_request(total: int) -> str:
+def amount_request(total: int, lang: str = "en") -> str:
+    if lang == "hinglish":
+        return f"Confirm karne ke liye likhiye: 'Yes, place the order for ₹{total:,}'."
     return f"Reply 'Yes, place the order for ₹{total:,}' to confirm."
 
 
-def preview_reply(p: dict) -> str:
+def preview_reply(p: dict, lang: str = "en") -> str:
     """The cart and the question, from an ordinary preview (with who it is for, see _for_web)."""
     cart = p["cart"]
     items = ", ".join(f"{i['quantity']} × {i['name']}" for i in cart["items"])
+    warning = p["message"].partition("Warning: ")[2]  # an allergy Twiggy has no data on
+    if lang == "hinglish":
+        whom = f"{p['ordering_for']} ke liye " if p.get("ordering_for") else ""
+        out = [f"{whom}Cart mein hai: {items}, {cart['restaurant_name']} se.",
+               f"Total ₹{p['total_inr']:,} hai, lagbhag {p['eta_min']} minutes mein aa jayega. Payment cash on delivery hai."]
+        if any(i["quantity"] == 10 for i in cart["items"]):
+            out.append("Ek order mein ek dish zyada se zyada 10 mil sakti hai.")
+        if p["over_budget"]:
+            out.append(f"Yeh usual budget ₹{cart['budget_inr']:,} se zyada hai.")
+        if warning:
+            out.append(f"Dhyan dein: {warning}")
+        out.append(amount_request(p["total_inr"], lang) if p["requires_extra_confirmation"] else "Order place kar doon?")
+        return " ".join(out)
     out = [f"In your cart{_for_whom(p.get('ordering_for'))}: {items} from {cart['restaurant_name']}.",
            f"The total is ₹{p['total_inr']:,}, arriving in about {p['eta_min']} minutes. You pay in cash on delivery."]
     if any(i["quantity"] == 10 for i in cart["items"]):
         out.append("10 is the most of one dish per order.")
     if p["over_budget"]:
         out.append(f"That's over the usual budget of ₹{cart['budget_inr']:,}.")
-    warning = p["message"].partition("Warning: ")[2]  # an allergy Twiggy has no data on
     if warning:
         out.append(f"Warning: {warning}")
     out.append(amount_request(p["total_inr"]) if p["requires_extra_confirmation"] else "Shall I place the order?")
     return " ".join(out)
 
 
-def placed_reply(result: dict) -> str:
+def placed_reply(result: dict, lang: str = "en") -> str:
     o = result["order"]
+    if lang == "hinglish":
+        whom = f"{o['ordered_for']} ke liye order" if o.get("ordered_for") else "Aapka order"
+        return (f"{whom} {o['restaurant_name']} se place ho gaya hai. Lagbhag {o['eta_min']} minutes mein pahunch jayega. "
+                f"₹{o['total_inr']:,} cash ready rakhiyega.")
     return (f"Your order{_for_whom(o.get('ordered_for'))} from {o['restaurant_name']} is placed. It should arrive in about {o['eta_min']} minutes. "
             f"Please keep ₹{o['total_inr']:,} ready in cash.")
 
 
-def _plain_yes(state: dict, message: str, english: bool) -> bool:
+def _plain_yes(state: dict, message: str, lang: str | None) -> bool:
     """A bare yes to the preview: straight after the app asked, or naming the order ("Yes, place the order")."""
     p = state.get("preview")
-    if not p or p["turn"] >= state["turn"] or not english or not is_only_yes(message):
+    if not p or p["turn"] >= state["turn"] or not lang or not is_only_yes(message):
         return False
     return (state.get("asked") == state["turn"] - 1 or says_place(message)) \
         and parse_amount(message) in (None, p["total_inr"])
 
 
-async def _answer_yes(user_id: str, state: dict, message: str, contents: list[dict], usage: dict) -> AsyncIterator[Event]:
+async def _answer_yes(user_id: str, state: dict, message: str, lang: str, contents: list[dict],
+                      usage: dict) -> AsyncIterator[Event]:
     """Place the previewed order without the model, through the same gate and tool. Adds the reply to `contents`; if it
     adds nothing (refused, expired, changed cart), the model takes over."""
     p = state["preview"]
     if p["needs_amount"] and parse_amount(message) is None:
-        reply = f"This order needs you to confirm the exact amount. {amount_request(p['total_inr'])}"
+        why = "Is order ke liye exact amount confirm karna hoga." if lang == "hinglish" else \
+            "This order needs you to confirm the exact amount."
+        reply = f"{why} {amount_request(p['total_inr'], lang)}"
         state["asked"] = state["turn"]
         contents.append({"role": "model", "parts": [{"text": reply}]})
         yield "text_delta", {"text": reply}
@@ -597,7 +663,7 @@ async def _answer_yes(user_id: str, state: dict, message: str, contents: list[di
         return
     remember("place_order", result, state)
     web = await ui_result(user_id, "place_order", result)
-    reply = placed_reply(web)
+    reply = placed_reply(web, lang)
     contents += [{"role": "model", "parts": [{"functionCall": {"name": "place_order", "args": {}}}]},
                  {"role": "user", "parts": [{"functionResponse": {"name": "place_order", "response": {"result": result}}}]},
                  {"role": "model", "parts": [{"text": reply}]}]
@@ -707,10 +773,16 @@ async def _search_without_model(user_id: str, state: dict, message: str, content
 
 # ---------------------------------------------------------------- conversation storage
 
-def _profile(user: User) -> dict:
+def _cuisines(db: Session, city: str) -> str:
+    return ", ".join(db.scalars(select(Restaurant.cuisine).where(Restaurant.city == city, Restaurant.open)
+                                .distinct().order_by(Restaurant.cuisine)))
+
+
+def _profile(db: Session, user: User) -> dict:
     return dict(today=datetime.now(IST).strftime("%A %d %B %Y, %H:%M"), name=user.name or "the user",
                 diet=DIET_LABEL.get(user.diet, user.diet), allergies=(", ".join(user.allergens or []) or "none") + unchecked_warning(user.allergens),
-                budget=f"{user.default_budget_inr:,}", city=user.city, address=user.address or user.city)
+                budget=f"{user.default_budget_inr:,}", city=user.city, address=user.address or user.city,
+                cuisines=_cuisines(db, user.city))
 
 
 def _ordering_for(person: Person | None) -> str:
@@ -732,7 +804,7 @@ def _forget_if_profile_changed(user: User, person_id: str, contents: list[dict],
     changed = [k for k in now if before and before.get(k, now[k]) != now[k]]
     if not changed:
         return contents, state, ""
-    for k in ("preview", "offered", "answers"):
+    for k in ("preview", "offered", "answers", "suggested"):
         state.pop(k, None)
     return [], state, (f"\n\nThe user has just changed their profile ({', '.join(changed)}). Everything found earlier in "
                        "this chat was for the old profile and has been removed. If they refer to it, search again.")
@@ -765,7 +837,7 @@ def load(user_id: str, conversation_id: str | None) -> tuple[str, list[dict], di
         person = people.active(db, user)
         contents, state, note = _forget_if_profile_changed(user, person.id if person else people.ME, list(conv.contents or []),
                                                            dict(conv.state or {"turn": 0}))
-        return conv.id, contents, state, SYSTEM.format(**_profile(user)) + _ordering_for(person) + note
+        return conv.id, contents, state, SYSTEM.format(**_profile(db, user)) + _ordering_for(person) + note
 
 
 def save(conversation_id: str, contents: list[dict], state: dict) -> None:
@@ -790,14 +862,14 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
     elif state.get("limit") is not None:  # "yes, ₹184 is fine" raises it, so searches show that dish again
         state["limit"] = max(state["limit"], limits.accepted_amount(message) or 0)
     turn_start = len(contents)
-    english = in_english([message, *(p["text"] for c in contents if c["role"] == "user" for p in c["parts"] if "text" in p)])
+    lang = reply_language(message, [p["text"] for c in contents if c["role"] == "user" for p in c["parts"] if "text" in p])
     contents.append({"role": "user", "parts": [{"text": message}]})
     tools = await tool_declarations()
     request = None if asks_to_add(message) else repeat.key(message, state.get("limit"))
     if request and await anyio.to_thread.run_sync(_understand, user_id, message, state.get("limit")) is None:
         request = None  # not plainly about food
     looked_up: list[dict] | None = []  # this turn's searches, while it does nothing but search
-    simple = english and not asks_something(message)  # the app may write the reply, while only the cart is involved
+    simple = bool(lang) and not asks_something(message)  # the app may write the reply, while only the cart is involved
     call_seq = 0
     said = ""
     empty_searches = 0
@@ -806,8 +878,8 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
     usage = {"model_calls": 0, "tool_calls": 0, "input_tokens": 0, "output_tokens": 0}
 
     try:
-        if _plain_yes(state, message, english):
-            async for ev in _answer_yes(user_id, state, message, contents, usage):
+        if _plain_yes(state, message, lang):
+            async for ev in _answer_yes(user_id, state, message, lang, contents, usage):
                 yield ev
         elif again := await _asked_before(user_id, state, request):
             async for ev in _answer_again(state, again, contents, shown, usage):
@@ -850,14 +922,17 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
             responses = []
             want_preview, adds_ok, limit = False, True, None
             previewed: dict | None = None  # this round's preview, if it worked
-            adds = [dict(c.get("args") or {}) for c in calls if c.get("name") == "add_to_cart"]
+            adds = [call_args(c) for c in calls if c.get("name") == "add_to_cart"]
             too_much = await anyio.to_thread.run_sync(_limit_problem, user_id, adds, state, message) if adds else None
             for fc in calls:
                 call_seq += 1
                 call_id = fc.get("id") or f"call_{state['turn']}_{call_seq}"
-                name, args = fc.get("name", ""), dict(fc.get("args") or {})
+                name, args = fc.get("name", ""), call_args(fc)
                 if name == "search_restaurants":
                     args.setdefault("limit", SEARCH_LIMIT)  # a few good options, not a wall of cards
+                if args.get("max_total_inr") == state["profile"]["budget"]:
+                    # The usual budget is not a limit the user stated (that is `cap`): over it, the preview asks for the amount.
+                    del args["max_total_inr"]
                 if name == "add_to_cart":
                     want_preview = bool(args.pop("preview", False)) or want_preview
                     limit = args.pop("max_total_inr", None) or limit
@@ -948,7 +1023,7 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
                 last_add["response"]["preview"] = result if ok else {"error": result}
             contents.append({"role": "user", "parts": responses})
             if simple and previewed:
-                reply = preview_reply(await ui_result(user_id, "preview_order", previewed))
+                reply = preview_reply(await ui_result(user_id, "preview_order", previewed), lang)
                 yield "text_delta", {"text": f"\n\n{reply}" if said else reply}
                 contents.append({"role": "model", "parts": [{"text": reply}]})
                 state["asked"] = state["turn"]
@@ -977,6 +1052,8 @@ async def run_turn(user_id: str, conversation_id: str | None, message: str, llm:
 
     if shown:
         state["offered"] = list(dict.fromkeys([*state.get("offered", []), *shown]))[-MAX_OFFERED:]
+        if looked_up:
+            state["suggested"] = state.get("suggested", 0) + 1  # replies with suggestions since they last chose a dish
     if request and looked_up and said:
         answers = {k: v for k, v in state.get("answers", {}).items() if k != request}
         state["answers"] = dict([*answers.items(), (request, {"calls": looked_up, "text": said})][-MAX_ANSWERS:])
