@@ -16,6 +16,24 @@ not left to the model.
 
 Orders are simulated. The first request after a quiet spell can take a few seconds while the server wakes up.
 
+## Screenshots
+
+The customer here is vegetarian, allergic to peanuts, in Pune, with a usual budget of ₹500.
+
+**Genie shows a preview and waits for a "yes".** The tools it used are listed above its reply.
+
+![Genie's reply with the tools it used, an order preview for ₹272 and the cart](docs/screenshots/preview.jpg)
+
+**After "Yes, place the order":** the receipt and the order tracker.
+
+![The placed order with its receipt and tracker](docs/screenshots/order.jpg)
+
+**The full menu shows every dish,** and those that break the customer's diet or allergies can't be added.
+
+![A menu where Chettinad Chicken and Lemon Rice are greyed out, each with the reason](docs/screenshots/menu.jpg)
+
+## What is where
+
 | Piece | Where |
 |---|---|
 | Twiggy Commerce API (FastAPI) | `app/` — REST under `/api` |
@@ -221,7 +239,19 @@ Two Vercel projects from this one repository, plus a Neon Postgres database.
 2. Deploy the web app with the API's URL.
 3. Set `CORS_ORIGINS` on the API to the web app's URL and redeploy the API.
 
-Variable changes only apply after a redeploy. Check the live MCP server with
+**Run the API in the same region as the database.** Ours are both in Singapore: Vercel's `sin1` and Neon's `ap-southeast-1`.
+One tool call makes several database trips, so distance adds up. With the API in Vercel's Washington, D.C. region (`iad1`),
+the same calls took (medians on 24 Dec 2026, measured from India):
+
+| MCP call | API in Washington, D.C. | API in Singapore |
+|---|---|---|
+| `view_cart` | 1.65 s | 0.12 s |
+| `get_menu` | 1.62 s | 0.13 s |
+| `search_restaurants` | 2.09 s | 0.12 s |
+
+Set it in the API project under Settings → Functions → Function Region.
+
+Variable and region changes only apply after a redeploy. Check the live MCP server with
 `python scripts/mcp_smoke.py https://orderwithgenie.vercel.app`. The first request after a quiet spell is slower while the API and
 Neon wake up. (`render.yaml` is an alternative setup for Render.)
 
