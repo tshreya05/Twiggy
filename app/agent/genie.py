@@ -2,7 +2,7 @@
 orders); code enforces consent.
 
 One user message is one turn: the model may call tools for a few rounds, then answers. The turn is
-streamed as events (see docs/ui_brief_kiro.md, "Chat stream events").
+streamed as events (see POST /api/chat in README.md).
 
 What the model cannot do, whatever it is told (by the user or by injected restaurant text):
 - see restaurant descriptions: they are removed from every tool result it receives (the web app
