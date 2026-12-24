@@ -53,6 +53,37 @@ def is_affirmative(message: str) -> bool:
     return bool(yes) and not any(p.search(message) for p in unclear)
 
 
+# What may stand around a yes without changing it.
+_POLITE = re.compile(r"\b(please|pls|thanks|thank you|genie|great|good|fine|it|that|the|order|place|now|for|go|ahead|"
+                     r"looks|is|that's)\b", re.I)
+_PLACE = re.compile(r"\bplace (it|the order|order|my order)\b", re.I)
+_ASKS = re.compile(r"\b(tell me|is (it|this|that|there)|does|will|can|could|why|when|where|who)\b", re.I)
+_HINGLISH = re.compile(
+    r"\b(haan|han|ji|nahi|nahin|mat|aur|bhi|kya|hai|hain|kar|karo|kardo|chahiye|mujhe|mera|meri|mere|ek|wala|wali|wale|dikha\w*|"
+    r"batao|mang(a|ao|wa\w*)|dedo|dena|lena|khana|accha|acha|theek|thik|bhai|yaar|jaldi|kuch|bhej\w*|pehla|pehli|"
+    r"dusra|doosra|dusri|doosri|thoda|zyada|kitn[aei]|kab|kaise|kaun|badal\w*|hata\w*|daal do|dal do)\b", re.I)
+
+
+def is_only_yes(message: str) -> bool:
+    """A yes and nothing else ("yes", "ok go ahead", "Yes, place the order for ₹2,176"): no model is needed to read it."""
+    rest = _POLITE.sub(" ", _YES.sub(" ", _PREFIXED.sub(" ", message)))
+    return is_affirmative(message) and not re.search(r"\w", rest)
+
+
+def says_place(message: str) -> bool:
+    return bool(_PLACE.search(message))
+
+
+def asks_something(message: str) -> bool:
+    """The message holds a question, so it needs a real answer."""
+    return only_looking(message) or bool(_ASKS.search(message))
+
+
+def in_english(messages: list[str]) -> bool:
+    """No Hindi, Hinglish or other script in the user's messages. The app's own fixed replies are in English only."""
+    return not any(_HINGLISH.search(m) or any(c.isalpha() and ord(c) > 0x24F for c in m) for m in messages)
+
+
 def parse_amount(message: str) -> int | None:
     """The amount the user stated: a ₹/Rs/INR-prefixed number wins, else the first number. Commas are
     ignored ("₹2,176" -> 2176)."""

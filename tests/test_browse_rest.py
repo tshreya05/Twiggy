@@ -1,5 +1,7 @@
 """The Browse page's search and menus: same results and same safety rules as the MCP tools."""
 
+import csv
+
 from tests.test_day3 import H, tool, user  # noqa: F401  (user is a fixture)
 
 
@@ -29,6 +31,28 @@ def test_menu_hides_unsafe_dishes_and_says_how_many(client, user):  # noqa: F811
     assert m["hidden_unsafe_count"] > 0
     cheap = get(client, user(), "/R089/menu", max_price=300, dish_query="jeera")
     assert cheap["dishes"] and all(d["price_inr"] <= 300 and "Jeera" in d["name"] for d in cheap["dishes"])
+
+
+def test_the_full_menu_has_every_dish_in_the_dataset(client, user):  # noqa: F811
+    with open("data/twiggy_v1/dishes.csv", encoding="utf-8-sig", newline="") as f:
+        rows = [d for d in csv.DictReader(f)]
+    t = user(diet="jain", allergens=("dairy",))
+    for rid in ("R001", "R016", "R089"):
+        want = {(d["id"], d["name"], int(d["price"]), int(d["spice_level"]), float(d["rating"])) for d in rows if d["restaurant_id"] == rid}
+        got = get(client, t, f"/{rid}/menu", include_unsafe=True)["dishes"]
+        assert len(got) == 25 and {(d["dish_id"], d["name"], d["price_inr"], d["spice_level"], d["rating"]) for d in got} == want
+        assert all(d["safe_for_user"] or d["blocked_reasons"] for d in got)
+    bad = next(d for d in got if not d["safe_for_user"])
+    assert client.post("/api/cart/items", headers=H(t), json={"dish_id": bad["dish_id"], "quantity": 1, "mode": "increment"}).status_code >= 400
+
+
+def test_every_restaurant_in_the_city_can_be_listed(client, user):  # noqa: F811
+    t = user(diet="jain", allergens=("dairy", "gluten"))
+    rs = get(client, t, "", include_unsafe=True)["restaurants"]
+    assert len(rs) == 20
+    none = [r for r in rs if r["matching_dish_count"] == 0]
+    assert none and all(r["cheapest_dish_inr"] is None for r in none)
+    assert len(get(client, t, "")["restaurants"]) == 20 - len(none)
 
 
 def test_bad_input(client, user):  # noqa: F811

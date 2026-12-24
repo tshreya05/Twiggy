@@ -36,7 +36,9 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
                        veg_only: bool = False, max_price: int | None = None, min_rating: float | None = None,
                        max_eta_min: int | None = None, min_spice: int | None = None,
                        max_spice: int | None = None, open_now_only: bool = False, city: str | None = None,
-                       limit: int = 20) -> SearchRestaurantsOutput:
+                       limit: int = 20, include_unsuitable: bool = False) -> SearchRestaurantsOutput:
+    """`include_unsuitable` also lists restaurants whose matching dishes all break the user's diet or allergens, last and
+    with a count of 0 (the web app's Browse page)."""
     city = geo.normalise_city(city or user.city)
     rows = db.scalars(
         select(Restaurant).where(Restaurant.city == city).options(selectinload(Restaurant.dishes))
@@ -57,7 +59,9 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
             continue
         q = (query or "").strip().lower()
         # Only dishes this user can actually order (diet + allergens), so search agrees with get_menu.
-        matching = [d for d in r.dishes if _dish_matches(d, **dish_filters) and not dish_violations(user, d)]
+        matching = [d for d in r.dishes if _dish_matches(d, **dish_filters)]
+        if not include_unsuitable:
+            matching = [d for d in matching if not dish_violations(user, d)]
         if max_eta_min is not None:  # a slow dish can take longer than the restaurant's usual time
             matching = [d for d in matching if cart_eta(user, r, [d]) <= max_eta_min]
         if q:
@@ -69,6 +73,8 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
                 matching = dish_hits
         if not matching:
             continue  # nothing on this menu is safe for the user (or matches the filters)
+        if include_unsuitable:
+            matching = [d for d in matching if not dish_violations(user, d)]
         results.append(RestaurantSummary(
             restaurant_id=r.id, name=r.name, cuisine=r.cuisine, city=r.city, rating=r.rating, is_open=r.open,
             open_hours=r.open_hours, price_band=r.price_band,
@@ -77,7 +83,7 @@ def search_restaurants(db: Session, user: User, *, query: str | None = None, cui
             matching_dish_count=len(matching), description=r.description,
         ))
     # Open first, then faster, then better rated.
-    results.sort(key=lambda x: (not x.is_open, x.eta_min, -x.rating))
+    results.sort(key=lambda x: (not x.is_open, not x.matching_dish_count, x.eta_min, -x.rating))
     total = len(results)
     results = results[:limit]
     return SearchRestaurantsOutput(city=city, count=len(results), total_matches=total, restaurants=results)

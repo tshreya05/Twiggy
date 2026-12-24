@@ -53,18 +53,22 @@ function DishCard({
   notice,
   onAdd,
   onSwitch,
+  grid,
+  orderable,
 }: {
   dish: MenuDish;
   notice: string | null;
   onAdd: () => void;
   /** Set when the cart holds another restaurant's dishes: empties it and adds this one. */
   onSwitch: (() => void) | null;
+  grid: boolean;
+  orderable: boolean;
 }) {
   const { title, size } = splitDishName(d.name);
   return (
     <li
       onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
-      className="flex w-[200px] shrink-0 snap-start scroll-mx-1 flex-col rounded-md border border-rule bg-paper"
+      className={`flex flex-col rounded-md border border-rule bg-paper ${grid ? "min-w-0" : "w-[200px] shrink-0 snap-start scroll-mx-1"}`}
     >
       <div className="relative">
         <DishPhoto name={d.name} faded={!d.safe_for_user} />
@@ -97,7 +101,7 @@ function DishCard({
         <div className="mt-auto flex items-center justify-between pt-2">
           <Price value={d.price_inr} className="text-ink" />
           <TextButton
-            disabled={!d.safe_for_user}
+            disabled={!d.safe_for_user || !orderable}
             aria-label={`Add ${d.name}`}
             onClick={onAdd}
             className="-mr-2"
@@ -110,8 +114,19 @@ function DishCard({
   );
 }
 
-/** One restaurant's dishes as a row of photo cards. Only this row scrolls sideways. */
-export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string }) {
+/** One restaurant's dishes as photo cards: a row that scrolls sideways, or with `grid` all of them in view, for a full menu. */
+export function DishCards({
+  dishes,
+  label,
+  grid = false,
+  orderable = true,
+}: {
+  dishes: MenuDish[];
+  label: string;
+  grid?: boolean;
+  /** False when the restaurant is closed. */
+  orderable?: boolean;
+}) {
   const { editCart, cart } = useGenie();
   const [shownId, setShownId] = useState<string | null>(null);
   const [otherCart, setOtherCart] = useState(false);
@@ -159,6 +174,24 @@ export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string
     timer.current = setTimeout(() => setShownId(null), MESSAGE_MS);
   }
 
+  const cards = dishes.map((d) => (
+    <DishCard
+      key={d.dish_id}
+      dish={d}
+      grid={grid}
+      orderable={orderable}
+      notice={shownId === d.dish_id ? cart.notice : null}
+      onAdd={() => void add(d.dish_id)}
+      onSwitch={otherCart && shownId === d.dish_id ? () => void add(d.dish_id, true) : null}
+    />
+  ));
+  if (grid)
+    return (
+      <ul aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {cards}
+      </ul>
+    );
+
   return (
     <div className="relative min-w-0 max-w-full">
       <div
@@ -169,15 +202,7 @@ export function DishCards({ dishes, label }: { dishes: MenuDish[]; label: string
         className="quiet-scroll max-w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain pb-1"
       >
         <ul className="flex w-max items-stretch" style={{ gap: GAP_PX }}>
-          {dishes.map((d) => (
-            <DishCard
-              key={d.dish_id}
-              dish={d}
-              notice={shownId === d.dish_id ? cart.notice : null}
-              onAdd={() => void add(d.dish_id)}
-              onSwitch={otherCart && shownId === d.dish_id ? () => void add(d.dish_id, true) : null}
-            />
-          ))}
+          {cards}
         </ul>
       </div>
       {more.prev && (

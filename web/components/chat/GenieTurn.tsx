@@ -23,7 +23,7 @@ function PartView({ part }: { part: Block }) {
     case "restaurants":
       return <RestaurantList entries={part.entries} total={part.total} shown={part.shown} />;
     case "menu":
-      return <RestaurantMenu name={part.restaurant_name} dishes={part.dishes} />;
+      return <RestaurantMenu id={part.restaurant_id} name={part.restaurant_name} dishes={part.dishes} />;
     case "preview":
       return <PreviewCard preview={part.preview} />;
     case "order":

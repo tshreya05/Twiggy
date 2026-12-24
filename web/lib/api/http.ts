@@ -1,6 +1,6 @@
 import { chatEvents } from "../chat/events";
 import type {
-  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuFilters, MenuResult, PlaceOrderRequest,
+  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuResult, PlaceOrderRequest,
 } from "./client";
 import { parseSSE } from "../sse/parse";
 import { ApiError, MESSAGES } from "./errors";
@@ -112,10 +112,10 @@ export class HttpApi implements ApiClient {
     return request<Profile>("DELETE", `/api/people/${encodeURIComponent(personId)}`);
   }
   searchRestaurants(filters: BrowseFilters) {
-    return request<{ restaurants: RestaurantSummary[]; total_matches: number }>("GET", `/api/restaurants${queryString(filters)}`);
+    return request<{ restaurants: RestaurantSummary[]; total_matches: number }>("GET", `/api/restaurants${queryString({ ...filters, include_unsafe: true })}`);
   }
-  getMenu(restaurantId: string, filters: MenuFilters) {
-    return request<MenuResult>("GET", `/api/restaurants/${encodeURIComponent(restaurantId)}/menu${queryString(filters)}`);
+  getMenu(restaurantId: string) {
+    return request<MenuResult>("GET", `/api/restaurants/${encodeURIComponent(restaurantId)}/menu?include_unsafe=true`);
   }
   getCart() {
     return request<CartView>("GET", "/api/cart");

@@ -2,10 +2,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockApi } from "@/lib/api/mock";
+import { DISHES } from "@/lib/api/mock/seed";
 import { loadState, saveState } from "@/lib/api/mock/store";
 import { tokenStore } from "@/lib/api/token";
-import type { RestaurantSummary } from "@/lib/api/types";
-import { browseFilters, menuFilters } from "@/lib/browse";
+import type { MenuDish } from "@/lib/api/types";
+import { browseFilters, menuOrder } from "@/lib/browse";
 import { suggestions } from "@/lib/suggestions";
 
 const api = new MockApi();
@@ -44,25 +45,35 @@ afterEach(() => {
 });
 
 describe("Browse", () => {
-  it("lists restaurants, opens a menu with only safe dishes, and adds one", async () => {
+  it("lists restaurants, opens the whole menu with unsuitable dishes marked, and adds one", async () => {
     act(() => root.render(<Browse />));
     await until(() => host.textContent!.includes("Spice Express 89"));
-    expect(button(/Desi Darbar 65 menu/)).toBeUndefined(); // closed: listed, but not orderable
-    act(() => button(/Show the Spice Express 89 menu/)!.click());
+    act(() => button(/Show the full Spice Express 89 menu/)!.click());
     await until(() => host.querySelectorAll("button[aria-label^='Add ']").length > 0);
-    expect(host.textContent).not.toContain("Rogan Josh"); // the demo user is vegetarian
-    expect(host.textContent).toMatch(/hidden because of your diet or\s+allergies/);
+    const add = (name: RegExp) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => name.test(b.getAttribute("aria-label") ?? ""));
+    expect(host.querySelectorAll("ul[aria-label^='Full'] > li")).toHaveLength(DISHES.filter((d) => d.restaurant_id === "R089").length);
+    expect(add(/^Add Rogan Josh/)!.disabled).toBe(true); // the demo user is vegetarian
+    expect(host.textContent).toMatch(/\d+ dishes, \d+ of them fit your diet and allergies/);
     expect(host.textContent).toMatch(/Rated \d\.\d · \d+ min prep/);
     await act(async () => host.querySelector<HTMLButtonElement>("button[aria-label^='Add ']")!.click());
     expect(editCart).toHaveBeenCalledWith(expect.any(String), 1, "increment");
     expect(button(/Start a new cart/)).toBeUndefined();
   });
 
+  it("shows a closed restaurant's menu without letting anything be added", async () => {
+    act(() => root.render(<Browse />));
+    await until(() => !!button(/full Desi Darbar 65 menu/));
+    act(() => button(/full Desi Darbar 65 menu/)!.click());
+    await until(() => host.querySelectorAll("button[aria-label^='Add ']").length > 0);
+    expect([...host.querySelectorAll<HTMLButtonElement>("button[aria-label^='Add ']")].every((b) => b.disabled)).toBe(true);
+    expect(host.textContent).toContain("This restaurant is closed");
+  });
+
   it("offers a new cart when the current one is from another restaurant", async () => {
     editCart.mockResolvedValueOnce("DIFFERENT_RESTAURANT");
     act(() => root.render(<Browse />));
-    await until(() => !!button(/Show the Spice Express 89 menu/));
-    act(() => button(/Show the Spice Express 89 menu/)!.click());
+    await until(() => !!button(/Show the full Spice Express 89 menu/));
+    act(() => button(/Show the full Spice Express 89 menu/)!.click());
     await until(() => host.querySelectorAll("button[aria-label^='Add ']").length > 0);
     await act(async () => host.querySelector<HTMLButtonElement>("button[aria-label^='Add ']")!.click());
     await act(async () => button(/Start a new cart/)!.click());
@@ -96,10 +107,14 @@ describe("browse rules", () => {
     expect(browseFilters(" dosa ", "Chinese", ["Under ₹300", "Spicy"])).toEqual({ query: "dosa", cuisine: "Chinese", max_price: 300, min_spice: 3 });
   });
 
-  it("opens the full menu when the restaurant matched, and only matching dishes otherwise", () => {
-    const r = { name: "Dosa Point 35", cuisine: "Chinese" } as RestaurantSummary;
-    expect(menuFilters({ query: "Dosa" }, r).dish_query).toBeUndefined();
-    expect(menuFilters({ query: "noodles", max_price: 300 }, r)).toMatchObject({ dish_query: "noodles", max_price: 300 });
+  it("orders a menu without leaving anything out", () => {
+    const d = (dish_id: string, name: string, price_inr: number, safe_for_user = true) =>
+      ({ dish_id, name, cuisine: "Chinese", price_inr, spice_level: 2, safe_for_user }) as MenuDish;
+    const menu = [d("1", "Egg Noodles", 200, false), d("2", "Dal", 150), d("3", "Veg Noodles", 400), d("4", "Veg Noodles", 200)];
+    const ids = (f: object, name = "Dosa Point 35") => menuOrder(menu, f, { name, cuisine: "Chinese" }).map((x) => x.dish_id).join("");
+    expect(ids({})).toBe("2341");
+    expect(ids({ query: "noodles", max_price: 300 })).toBe("4231");
+    expect(ids({ query: "dosa" })).toBe("2341"); // the restaurant matched, not a dish
   });
 
   it("suggests the usual and tracking only when they make sense", () => {

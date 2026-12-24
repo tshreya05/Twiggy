@@ -16,6 +16,12 @@ def reply(llm, n=-1):
     return [p["functionResponse"]["response"] for p in llm.seen[n][-1]["parts"]]
 
 
+def dish(line):
+    """A dish line as the model reads it."""
+    i, name, price, _spice, _rated, eta = line.split(" | ")[:6]
+    return {"dish_id": i, "name": name, "price_inr": int(price[1:]), "eta_min": int(eta.split()[0])}
+
+
 def test_an_order_takes_three_model_calls_and_still_needs_a_yes(client, chat, make_token):
     t = make_token(diet="veg", allergens=["peanut"], city="Pune", budget=500)
     llm = FakeLLM([call("search_restaurants", max_price=300, min_spice=3, open_now_only=True)],
@@ -37,7 +43,7 @@ def test_an_order_takes_three_model_calls_and_still_needs_a_yes(client, chat, ma
 def test_place_in_the_same_step_as_an_add_with_preview_is_refused(client, chat, make_token):
     t = make_token(diet="veg", allergens=[], city="Pune", budget=500)
     llm = FakeLLM([call("add_to_cart", dish_id="D2208", preview=True)], [call("place_order")], [text("Shall I?")])
-    events, _ = chat(t, "yes yes order it", llm)
+    events, _ = chat(t, "yes yes order it, will it be hot?", llm)
     assert "order" not in names(events) and "GATE" in tool_ends(events)[-1]["error"]
 
 
@@ -58,7 +64,7 @@ def test_nothing_found_brings_closest_options_and_says_so(client, chat, make_tok
     events, _ = chat(t, "egg fried rice please", llm)
     res = reply(llm)[0]["result"]
     assert res["count"] == 0 and "egg fried rice" in res["note"] and res["closest"]
-    top = res["closest"][0]["best_dishes"][0]["name"].lower()
+    top = dish(res["closest"][0]["best_dishes"][0])["name"].lower()
     assert "fried" in top or "rice" in top
     assert "restaurants" not in names(events)  # cards only for real matches
 
@@ -85,7 +91,8 @@ def test_closed_restaurant_brings_open_alternatives_without_descriptions(client,
     llm = FakeLLM([call("search_restaurants", query="Spice Junction 13")], [text("It's closed.")])
     chat(t, "order something from Spice Junction 13", llm)
     res = reply(llm)[0]["result"]
-    assert "closed" in res["note"] and all(r["is_open"] for r in res["closest"])
+    assert "closed" in res["note"] and not any("CLOSED" in r["restaurant"] for r in res["closest"])
+    assert "CLOSED" in res["restaurants"][0]["restaurant"]
     assert "best_dishes" not in res["restaurants"][0]
     assert "description" not in json.dumps(res) and "every other restaurant" not in all_text_sent(llm).lower()
 
@@ -127,19 +134,21 @@ def test_the_time_suggested_is_the_time_on_the_order(client, chat, make_token):
     t = make_token(diet="jain", allergens=[], city="Mumbai", budget=1000)
     llm = FakeLLM([call("search_restaurants", open_now_only=True)], [text("Which?")])
     _, conv = chat(t, "lunch", llm)
-    rows = [(r, d) for r in reply(llm)[0]["result"]["restaurants"] for d in r.get("best_dishes", [])]
-    r, d = max(rows, key=lambda x: x[1]["eta_min"] - x[0]["eta_min"])
-    assert d["eta_min"] > r["eta_min"]  # a slow dish: the restaurant's own time would be too hopeful
+    rows = [(r["restaurant"].split(" | "), dish(d)) for r in reply(llm)[0]["result"]["restaurants"]
+            for d in r.get("best_dishes", [])]
+    usual = {r[0]: int(r[4].split()[0]) for r, _ in rows}
+    r, d = max(rows, key=lambda x: x[1]["eta_min"] - usual[x[0][0]])
+    assert d["eta_min"] > usual[r[0]]  # a slow dish: the restaurant's own time would be too hopeful
     events, _ = chat(t, "yes", FakeLLM([call("add_to_cart", dish_id=d["dish_id"], preview=True)], [text("Ok?")]), conv)
     assert next(x for e, x in events if e == "preview_ready")["eta_min"] == d["eta_min"]
-    llm = FakeLLM([call("get_menu", restaurant_id=r["restaurant_id"])], [text("Here.")])
+    llm = FakeLLM([call("get_menu", restaurant_id=r[0])], [text("Here.")])
     chat(t, "menu", llm)
-    menu = {x["dish_id"]: x["eta_min"] for x in reply(llm)[0]["result"]["dishes"]}
+    menu = {x["dish_id"]: x["eta_min"] for x in map(dish, reply(llm)[0]["result"]["dishes"])}
     assert menu[d["dish_id"]] == d["eta_min"]
 
 
 def test_an_arrival_limit_leaves_out_slow_dishes(client, chat, make_token):
     llm = FakeLLM([call("search_restaurants", max_eta_min=35, open_now_only=True)], [text("Quick ones.")])
     chat(make_token(diet="veg", allergens=[], city="Pune"), "within 35 minutes", llm)
-    dishes = [d for r in reply(llm)[0]["result"]["restaurants"] for d in r.get("best_dishes", [])]
+    dishes = [dish(d) for r in reply(llm)[0]["result"]["restaurants"] for d in r.get("best_dishes", [])]
     assert dishes and all(d["eta_min"] <= 35 for d in dishes)

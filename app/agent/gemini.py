@@ -34,8 +34,9 @@ def _retry_delay(body: str, attempt: int = 0) -> float | None:
 class LLMError(Exception):
     """The model could not answer. `message` is safe to show the user."""
 
-    def __init__(self, message: str, detail: str = ""):
+    def __init__(self, message: str, detail: str = "", daily_limit: bool = False):
         super().__init__(detail or message)
+        self.daily_limit = daily_limit  # no more answers today: Genie falls back to a plain search
         self.message = message
         self.detail = detail  # for logs and eval results only, never shown to the user
 
@@ -101,7 +102,7 @@ class GeminiLLM:
                             self.last_error = f"HTTP {r.status_code}: {detail}"
                             if r.status_code == 429 and is_daily_limit(detail):
                                 raise LLMError("Genie has used up its free AI requests for today. Your cart and "
-                                               "orders are safe; please try again later.", detail)
+                                               "orders are safe; please try again later.", detail, daily_limit=True)
                             if r.status_code == 429:
                                 raise LLMError("Genie is getting a lot of requests right now. Please try again "
                                                "in a minute.", detail)

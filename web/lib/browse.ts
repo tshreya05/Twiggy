@@ -1,5 +1,5 @@
-import type { BrowseFilters, MenuFilters } from "./api/client";
-import type { RestaurantSummary } from "./api/types";
+import type { BrowseFilters } from "./api/client";
+import type { MenuDish } from "./api/types";
 
 /** The eight cuisines in the dataset. */
 export const CUISINES = [
@@ -27,9 +27,13 @@ export function browseFilters(query: string, cuisine: string | null, quick: read
   ) as BrowseFilters;
 }
 
-/** The menu shows what the search counted: every dish if the restaurant itself matched, otherwise the matching dishes. */
-export function menuFilters(f: BrowseFilters, r: RestaurantSummary): MenuFilters {
-  const q = f.query?.toLowerCase();
-  const restaurantMatched = !q || r.name.toLowerCase().includes(q) || r.cuisine.toLowerCase().includes(q);
-  return { max_price: f.max_price, min_spice: f.min_spice, dish_query: restaurantMatched ? undefined : f.query };
+/** Every dish, none left out: what was searched for first, then the rest, then what the user can't have. */
+export function menuOrder(dishes: MenuDish[], f: BrowseFilters, r: { name: string; cuisine?: string }): MenuDish[] {
+  const q = f.query?.toLowerCase() ?? "";
+  const anyDish = `${r.name}\n${r.cuisine ?? ""}`.toLowerCase().includes(q); // the restaurant itself matched
+  const searched = (d: MenuDish) =>
+    (anyDish || `${d.name} ${d.cuisine}`.toLowerCase().includes(q)) &&
+    d.price_inr <= (f.max_price ?? Infinity) && d.spice_level >= (f.min_spice ?? 0);
+  const rank = (d: MenuDish) => (!d.safe_for_user ? 2 : searched(d) ? 0 : 1);
+  return [...dishes].sort((a, b) => rank(a) - rank(b)); // stable: otherwise in menu order
 }

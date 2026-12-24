@@ -141,7 +141,7 @@ def test_place_in_the_same_turn_as_preview_is_refused(client, chat, make_token):
     t = make_token(diet="veg", allergens=[], city="Pune", budget=1000)
     llm = FakeLLM([call("add_to_cart", dish_id="D2208")], [call("preview_order")],
                   [call("place_order", confirmation_id="whatever")], [text("Shall I place it?")])
-    events, _ = chat(t, "order jeera rice, yes go ahead and place it", llm)
+    events, _ = chat(t, "order jeera rice, yes go ahead and place it, will it be hot?", llm)
     refused = next(d for d in tool_ends(events) if not d["ok"])
     assert refused["error"].startswith("GATE:") and "order" not in names(events)
 

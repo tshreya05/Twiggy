@@ -30,7 +30,7 @@ function Chip({ on, label, onClick }: { on: boolean; label: string; onClick(): v
   );
 }
 
-/** Search, filter and order without the chat model. Same rules as Genie: unsafe dishes never appear. */
+/** Search, filter and order without the chat model. Menus show every dish; what the user can't have is marked and can't be added. */
 export function Browse() {
   const { cart } = useGenie();
   const searchId = useId();
@@ -117,7 +117,7 @@ export function Browse() {
         <div>
           <p role="status" className="mb-2 flex min-h-10 items-center gap-2 text-[13px] text-ink-2">
             {found.restaurants.length === 0
-              ? "Nothing matches that and fits your diet and allergies."
+              ? "Nothing matches that."
               : `${found.restaurants.length} ${found.restaurants.length === 1 ? "restaurant" : "restaurants"}`}
             {filtered && (
               <TextButton onClick={clear} className="text-[13px]">

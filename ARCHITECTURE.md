@@ -98,7 +98,9 @@ eta_min     = prep_min + travel_min + 5             # 5 min pickup + drop-off
 - Search covers the user's city only. `max_eta_min` counts only dishes that arrive in time, using the cart formula for
   each dish; menus show each dish's own `eta_min`.
 
-- `open_hours` is shown but not enforced; only `is_open: false` stops orders (as the dataset README says).
+- Only `is_open: false` stops orders: that is the dataset README's one rule. `open_hours` is not enforced (the README doesn't
+  mention it, and 12 restaurants open at 18:00 are marked open). The web app shows the hours, and "Usually opens at 6 pm"
+  outside them.
 
 Example: user at Pune centre (18.5204, 73.8567), restaurant R089 Spice Express 89 (18.50863, 73.85968,
 prep 15 min) → 1.35 km straight line, 1.75 km by road, ceil(1.75 / 20 × 60) = 6 min travel, so
@@ -203,9 +205,19 @@ the total the user ticked and the server compares it with the stored one; it nev
 - **Profile.** The system prompt states the user's diet, allergies, budget, city and address from the
   database. Refusals reach the model with their code (`ALLERGEN: …`) so it can explain them and offer
   something safe.
+- **Replies without the model.** Gemini's free limit counts requests, so the app writes two replies itself
+  (`preview_reply`, `placed_reply`): the cart and "Shall I place the order?" after a plain add or change, and the
+  confirmation after a bare "yes" to it. The yes goes through the same gate and `place_order` tool. Questions, searches,
+  refusals, and chats in Hindi or Hinglish still go to the model.
+- **The same request again.** "chaat", then something else, then "back to chaat": the reply is kept per conversation (the
+  last 8 search-only turns, see `app/agent/repeat.py`) and given again without the model. The searches run again first; if
+  any price, time or restaurant differs, the model answers afresh. A changed profile or person clears them.
+- **Out of requests for the day.** When Gemini reports its daily limit, `app/agent/offline.py` reads the dish, cuisine,
+  price, time and exclusions it can be sure of, runs the ordinary `search_restaurants` tool, and says exactly what it searched
+  for. It never adds or orders; the user presses Add. Evals count such a turn as a model error.
 - **History.** Stored per conversation in the `conversations` table, owned by the user (another user
-  gets 404). It keeps the model's parts unchanged, including Gemini's thought signatures, and the last
-  40 entries. If the model fails mid-turn, that turn is dropped from the history and the user sees an error.
+  gets 404). It keeps the last 24 entries: the latest turn unchanged, including Gemini's thought signatures, and
+  earlier turns with search and menu results cut to dish ids, names and prices, to save input tokens. If the model fails mid-turn, that turn is dropped from the history and the user sees an error.
   If the user switches person, or changes their city, diet, allergies or budget mid-chat, the next message starts with an empty history
   (and no pending preview), because the earlier results were filtered for the old profile.
 

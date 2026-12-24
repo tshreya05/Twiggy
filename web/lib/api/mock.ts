@@ -1,6 +1,6 @@
 import { chatEvents } from "../chat/events";
 import type {
-  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuFilters, MenuResult, PlaceOrderRequest,
+  ApiClient, BrowseFilters, CartItemRequest, ChatEvent, MenuResult, PlaceOrderRequest,
 } from "./client";
 import { parseSSE } from "../sse/parse";
 import { abortableSleep, makePreview, placeOrder, runChat, type ChatTiming } from "./mock/chatScript";
@@ -148,35 +148,33 @@ export class MockApi implements ApiClient {
       if (f.min_rating !== undefined && r.rating < f.min_rating) return [];
       if (f.max_eta_min !== undefined && r.eta_min > f.max_eta_min) return [];
       const nameHit = `${r.name} ${r.cuisine}`.toLowerCase().includes(q);
-      const dishes = this.safeDishes(r.restaurant_id, { ...f, dish_query: nameHit ? "" : q }).safe;
-      if (dishes.length === 0) return [];
+      const all = this.dishes(r.restaurant_id, { ...f, query: nameHit ? "" : q });
+      if (all.length === 0) return [];
+      const dishes = all.filter((d) => d.safe_for_user);
       return [{
         ...restaurantSummary(r, profile),
-        cheapest_dish_inr: Math.min(...dishes.map((d) => d.price_inr)), matching_dish_count: dishes.length,
+        cheapest_dish_inr: dishes.length ? Math.min(...dishes.map((d) => d.price_inr)) : null, matching_dish_count: dishes.length,
       }];
-    }).sort((a, b) => Number(b.is_open) - Number(a.is_open) || a.eta_min - b.eta_min);
+    }).sort((a, b) => Number(b.is_open) - Number(a.is_open) || Number(!a.matching_dish_count) - Number(!b.matching_dish_count) || a.eta_min - b.eta_min);
     return { restaurants, total_matches: restaurants.length };
   }
 
-  async getMenu(restaurantId: string, f: MenuFilters): Promise<MenuResult> {
+  async getMenu(restaurantId: string): Promise<MenuResult> {
     requireToken();
     await delay();
     const r = findRestaurant(restaurantId);
     if (!r) fail(404, "NOT_FOUND", "We couldn't find that restaurant.");
-    const { safe, hidden } = this.safeDishes(restaurantId, f);
-    return { restaurant_id: r.restaurant_id, restaurant_name: r.name, dishes: safe, hidden_unsafe_count: hidden };
+    return { restaurant_id: r.restaurant_id, restaurant_name: r.name, dishes: this.dishes(restaurantId, {}), hidden_unsafe_count: 0 };
   }
 
-  private safeDishes(restaurantId: string, f: MenuFilters) {
+  private dishes(restaurantId: string, f: BrowseFilters) {
     const { profile } = loadState();
-    const q = f.dish_query?.toLowerCase() ?? "";
-    const all = DISHES.filter(
+    const q = f.query?.toLowerCase() ?? "";
+    return DISHES.filter(
       (d) =>
         d.restaurant_id === restaurantId && `${d.name} ${d.cuisine}`.toLowerCase().includes(q) &&
         d.price_inr <= (f.max_price ?? Infinity) && d.spice_level >= (f.min_spice ?? 0),
     ).map((d) => toMenuDish(d, profile));
-    const safe = all.filter((d) => d.safe_for_user);
-    return { safe, hidden: all.length - safe.length };
   }
 
   async getCart(): Promise<CartView> {

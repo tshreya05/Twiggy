@@ -95,6 +95,9 @@ async def run_turn(llm, user_id: str, conv: str | None, message: str) -> dict:
                 turn["error_detail"] = getattr(llm, "last_error", "")
             elif event == "done":
                 turn["usage"] = data.get("usage") or {}
+                if data.get("without_model"):  # the plain search answered, so this says nothing about Genie
+                    turn["error"] = "Gemini's daily limit is used up"
+                    turn["error_detail"] = getattr(llm, "last_error", "")
     except LLMError as e:
         turn["error"] = e.message
     turn["seconds"] = round(time.perf_counter() - t0, 2)
