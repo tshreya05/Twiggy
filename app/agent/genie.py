@@ -445,7 +445,7 @@ def _ordering_for(person: Person | None) -> str:
         return ""
     return (f"\n\nThe user is ordering for someone else: {person.name}. The profile above is {person.name}'s, not the "
             f"user's own, and past_orders lists only orders made for {person.name}. When you show a preview, say it is "
-            f"for {person.name}. To order for another person, or for themselves, the user switches at the top of the app.")
+            f"for {person.name}. To order for another person, or for themselves, the user changes the delivery address on the profile page.")
 
 
 def _forget_if_profile_changed(user: User, person_id: str, contents: list[dict], state: dict) -> tuple[list[dict], dict, str]:

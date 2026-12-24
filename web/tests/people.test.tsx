@@ -8,7 +8,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { PersonBar } from "@/components/PersonBar";
+import { TopBar } from "@/components/TopBar";
+import { ProfileCards } from "@/components/profile/ProfileCards";
 import { OrdersTable } from "@/components/orders/OrdersTable";
 import { getApi } from "@/lib/api";
 import { resetState } from "@/lib/api/mock/store";
@@ -27,6 +28,17 @@ let genie: GenieContextValue;
 function Probe() {
   genie = useGenie();
   return null;
+}
+/** As on the profile page: a fresh set of cards for each person. */
+function Cards() {
+  return <ProfileCards key={useGenie().profile?.person_id ?? "me"} />;
+}
+async function changeCity(city: string) {
+  await until(() => !!button("Delivery"));
+  await click(button("Delivery"));
+  await click(host.querySelector(`input[value="${city}"]`)!);
+  await click(button("Save"));
+  await until(() => !!button("moved"));
 }
 async function mount(ui: React.ReactNode) {
   host = document.createElement("div");
@@ -52,13 +64,14 @@ afterEach(async () => {
 });
 
 describe("ordering for someone else", () => {
-  it("shows who it is for, warns before emptying the cart, and keeps one chat per person", async () => {
+  it("switches only through a new address, warns about the cart, and keeps one chat per person", async () => {
     await getApi().addPerson(MUM);
     await getApi().selectPerson("me");
     await getApi().updateCartItem({ dish_id: "D2208", quantity: 2, mode: "set" });
     await mount(
       <GenieProvider>
-        <PersonBar />
+        <TopBar />
+        <Cards />
         <Probe />
       </GenieProvider>,
     );
@@ -67,20 +80,19 @@ describe("ordering for someone else", () => {
     await until(() => genie.chat.messages.length === 2 && !genie.chat.streaming);
     const mine = genie.chat;
 
-    await click(button("Change person"));
-    await until(() => !!button("Mum"));
-    await click(button("Mum"));
-    expect(host.textContent).toContain("Switching to Mum empties your cart (2 items).");
+    expect(button("Change person")).toBeUndefined();
+    await changeCity("Chennai");
+    expect(host.textContent).toContain("empties your cart (2 items)");
     expect(genie.profile?.ordering_for ?? null).toBeNull();
-    await click(button("Empty cart and switch"));
+    await click(button("It's for Mum"));
     await until(() => host.textContent!.includes("Ordering for Mum · Chennai"));
     expect(genie.chat.messages).toEqual([]);
     expect(genie.chat.conversationId).toBeNull();
     await until(() => genie.cart.view?.items.length === 0);
 
-    await click(button("Change person"));
-    await until(() => !!button("Me"));
-    await click(button("Me")); // the cart is empty now, so there is nothing to warn about
+    await changeCity("Pune");
+    expect(host.textContent).not.toContain("empties your cart");
+    await click(button("It's for me"));
     await until(() => host.textContent!.includes("Ordering for me"));
     expect(genie.chat).toEqual(mine);
   }, 20_000); // the simulated chat types its reply out
@@ -88,7 +100,7 @@ describe("ordering for someone else", () => {
   it("notices on focus that another tab switched person", async () => {
     await mount(
       <GenieProvider>
-        <PersonBar />
+        <TopBar />
         <Probe />
       </GenieProvider>,
     );

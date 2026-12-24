@@ -237,7 +237,7 @@ so the first line is held back and dropped if it is a lone fragment.
 
 An account can order for other people, each with their own address, diet, allergies and budget
 (`app/services/people.py`, `/api/people`). Changing the city or address in the web app asks "Have you moved, or are
-you ordering for someone else?".
+you ordering for someone else?" and offers the people already saved. That question is the only way to switch person.
 
 - **One source for the rules.** The active person's details are copied to the `users` row, which every rule already
   reads. The guardrails, search, preview, Genie and the 8 MCP tools apply to that person without any change, and the
@@ -245,7 +245,7 @@ you ordering for someone else?".
 - **Nothing is assumed.** All details are required, including the allergy answer; "No allergies" must be chosen.
 - **No mix-ups.** Switching empties the cart. A confirmation covers the person and the address as well as the cart, so
   a preview made for one person can't place an order for another. Saving a profile form that was opened for someone
-  else is refused (`PROFILE_SWITCHED`). The web app shows the name in the header, on previews and on receipts.
+  else is refused (`PROFILE_SWITCHED`). The web app shows the name in the top bar, on previews and on receipts.
 - **Separate memory.** Each person has their own chat in the web app and their own "usual".
 
 ## Order progress (simulated)

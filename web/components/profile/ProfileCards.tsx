@@ -5,11 +5,17 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { getApi } from "@/lib/api";
+import { ApiError, MESSAGES } from "@/lib/api/errors";
+import type { PersonSummary } from "@/lib/api/types";
+import { cartCount } from "@/lib/profileSummary";
+import { useGenie } from "@/lib/state/GenieProvider";
 import { keepNewPerson } from "@/lib/state/newPerson";
 import { QUESTIONS, type Question } from "./questions";
 import { draftFrom, useProfile, type ProfileDraft } from "./useProfileDraft";
 
-/** The saved answers, one card each. Opening a card turns it over to change that answer. */
+/** The saved answers, one card each. Opening a card turns it over to change that answer. A new city or address asks
+ *  who it is for, which is the one place to start ordering for someone else or to go back. */
 export function ProfileCards() {
   const { loaded, loadError, saving, saveError, save, clearSaveError } = useProfile();
   const [open, setOpen] = useState<Question["id"] | null>(null);
@@ -17,6 +23,9 @@ export function ProfileCards() {
   const [error, setError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<Question["id"] | null>(null);
   const [asking, setAsking] = useState(false); // a new city or address: moved, or someone else's?
+  const [others, setOthers] = useState<PersonSummary[]>([]); // saved people this could be for
+  const [switching, setSwitching] = useState(false);
+  const { cart, switchPerson } = useGenie();
   const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
   const fronts = useRef(new Map<string, HTMLButtonElement>());
@@ -48,7 +57,11 @@ export function ProfileCards() {
     const was = draftFrom(profile);
     // Adding a first address is not a move; a different city or a different address may be someone else's.
     const elsewhere = draft.city !== was.city || (was.address !== "" && draft.address.trim() !== was.address.trim());
-    if (q.id === "city" && elsewhere && !asking) return setAsking(true);
+    if (q.id === "city" && elsewhere) {
+      const people = await getApi().listPeople().catch(() => []); // without the list, they can still move or add someone
+      setOthers(people.filter((p) => !p.is_active));
+      return setAsking(true);
+    }
     await store(q.id);
   }
 
@@ -63,6 +76,21 @@ export function ProfileCards() {
     if (draft) keepNewPerson({ city: draft.city, address: draft.address === draftFrom(profile).address ? "" : draft.address });
     router.push("/people/new");
   }
+
+  async function switchTo(p: PersonSummary) {
+    setSwitching(true);
+    setError(null);
+    try {
+      await switchPerson(p.person_id);
+      router.push("/");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : MESSAGES.generic);
+      setSwitching(false);
+    }
+  }
+
+  const items = cartCount(cart.view);
+  const busy = saving || switching;
 
   return (
     <div className="grid grid-flow-row-dense gap-4 sm:grid-cols-2">
@@ -101,14 +129,28 @@ export function ProfileCards() {
                     ? `Has ${profile.ordering_for} moved, or are you ordering for someone else?`
                     : "Have you moved, or are you ordering for someone else?"}
                 </p>
+                {items > 0 && (
+                  <p className="mt-1 text-[13px] text-ink-2">
+                    Ordering for someone else empties your cart ({items} {items === 1 ? "item" : "items"}).
+                  </p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button onClick={someoneElse} disabled={saving}>
-                    Ordering for someone else
-                  </Button>
-                  <Button variant="ghost" onClick={() => store(q.id)} disabled={saving}>
+                  <Button variant="ghost" onClick={() => store(q.id)} disabled={busy}>
                     {saving ? "Saving" : profile.ordering_for ? `${profile.ordering_for} has moved` : "I've moved"}
                   </Button>
+                  {others.map((p) => (
+                    <Button key={p.person_id} variant="ghost" onClick={() => switchTo(p)} disabled={busy}>
+                      {p.person_id === "me" ? "It's for me" : `It's for ${p.name}`} · {p.city}
+                    </Button>
+                  ))}
+                  <Button variant="ghost" onClick={someoneElse} disabled={busy}>
+                    {others.length > 0 ? "Someone new" : "Someone else"}
+                  </Button>
                 </div>
+                {others.length > 0 && (
+                  <p className="mt-2 text-[13px] text-ink-2">Saved people keep their own saved address.</p>
+                )}
+                {error && <p className="mt-2 text-[13px] text-chili">{error}</p>}
               </div>
             ) : (
               <div className="mt-6 flex justify-end gap-3">

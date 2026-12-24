@@ -6,6 +6,8 @@ import { Wordmark } from "@/components/brand/Wordmark";
 import { profileSummary } from "@/lib/profileSummary";
 import { useGenie } from "@/lib/state/GenieProvider";
 
+/** Always says who the order is for and where it goes; tinted when it isn't for the account holder. Changing that
+ *  is done by changing the delivery address on the profile page. */
 export function TopBar() {
   const { profile, signOut } = useGenie();
   const path = usePathname() ?? "/";
@@ -15,11 +17,24 @@ export function TopBar() {
   const onOrders = path.startsWith("/orders");
   const onProfile = path.startsWith("/profile");
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-6 border-b border-rule px-4 md:px-6">
+    <header
+      className={`flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 border-b border-rule px-4 sm:flex-nowrap md:px-6 ${
+        profile?.ordering_for ? "bg-saffron-tint" : ""
+      }`}
+    >
       <Link href="/" aria-label="twiggy home" className="shrink-0 text-[22px] leading-none">
         <Wordmark />
       </Link>
-      <nav aria-label="Main" className="flex min-w-0 items-center gap-4">
+      {/* Its own line on phones, where the links fill the first one. */}
+      {profile && !path.startsWith("/onboarding") && (
+        <p
+          aria-live="polite"
+          className="order-last w-full truncate pb-2 text-[13px] text-ink sm:order-none sm:w-auto sm:max-w-[45%] sm:shrink-0 sm:pb-0"
+        >
+          Ordering for <strong className="font-medium">{profile.ordering_for ?? "me"}</strong> · {profile.city}
+        </p>
+      )}
+      <nav aria-label="Main" className="ml-auto flex h-12 min-w-0 items-center gap-4">
         <Link href="/browse" aria-current={onBrowse ? "page" : undefined} className={`shrink-0 text-[13px] ${tone(onBrowse)}`}>
           Browse
         </Link>
@@ -29,7 +44,7 @@ export function TopBar() {
         {profile ? (
           <Link href="/profile" aria-current={onProfile ? "page" : undefined} className={`truncate text-[13px] ${tone(onProfile)}`}>
             <span className="sm:hidden">Profile</span>
-            <span className="hidden sm:inline">{profileSummary(profile)}</span>
+            <span className="hidden sm:inline">{profileSummary(profile, false)}</span>
           </Link>
         ) : (
           <span className="h-3 w-40 rounded-sm bg-paper-2" aria-hidden="true" />

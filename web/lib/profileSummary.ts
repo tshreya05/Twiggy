@@ -9,12 +9,12 @@ const DIET_LABEL: Record<Diet, string> = {
 };
 
 /** "Veg | no peanut, dairy | Rs 500 | Pune", joined by a middle dot (allergen part omitted when none). */
-export function profileSummary(p: Profile): string {
+export function profileSummary(p: Profile, withCity = true): string {
   const parts = [
     DIET_LABEL[p.diet] ?? "",
     p.allergens.length > 0 ? `no ${p.allergens.join(", ")}` : "",
     formatINR(p.default_budget_inr),
-    p.city,
+    withCity ? p.city : "",
   ];
   return parts.filter((s) => s.length > 0).join(" \u00B7 ");
 }

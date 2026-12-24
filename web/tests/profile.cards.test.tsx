@@ -1,18 +1,21 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NewPerson, Profile } from "@/lib/api/types";
+import type { NewPerson, PersonSummary, Profile } from "@/lib/api/types";
 
 const base: Profile = {
   name: "Asha", email: "asha@example.com", city: "Pune", address: null, diet: "veg", allergens: [], default_budget_inr: 500,
 };
 const updateMe = vi.fn(async (p: Profile) => p);
 const setProfile = vi.fn();
-vi.mock("@/lib/api", () => ({ getApi: () => ({ getMe: async () => base, updateMe, addPerson }) }));
+vi.mock("@/lib/api", () => ({ getApi: () => ({ getMe: async () => base, updateMe, addPerson, listPeople: async () => people }) }));
 const push = vi.fn();
+const switchPerson = vi.fn(async () => {});
+const alone: PersonSummary[] = [{ person_id: "me", name: "Me", city: "Pune", is_active: true }];
+let people = alone;
 const addPerson = vi.fn(async (p: NewPerson): Promise<Profile> => ({ ...base, ...p, name: base.name, person_id: "p1", ordering_for: p.name }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/lib/state/GenieProvider", () => ({ useGenie: () => ({ setProfile, cart: { view: null } }) }));
+vi.mock("@/lib/state/GenieProvider", () => ({ useGenie: () => ({ setProfile, switchPerson, cart: { view: null } }) }));
 
 import { ProfileCards } from "@/components/profile/ProfileCards";
 import { ProfileDeck } from "@/components/profile/ProfileDeck";
@@ -36,7 +39,10 @@ const click = (el: Element) => act(async () => (el as HTMLElement).click());
 const pick = (value: string) => click(host.querySelector(`input[value="${value}"]`)!);
 const title = () => host.querySelector("h2")?.textContent;
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  people = alone;
+});
 afterEach(async () => {
   if (host?.isConnected) {
     await act(async () => root.unmount());
@@ -129,9 +135,19 @@ describe("a new city", () => {
     expect(updateMe).toHaveBeenCalledWith({ ...base, city: "Chennai" });
   });
 
+  it("offers the people already saved, and switches without saving the typed address", async () => {
+    people = [...alone, { person_id: "p1", name: "Mum", city: "Chennai", is_active: false }];
+    await changeCity();
+    expect(button("It's for me")).toBeUndefined(); // already ordering for me
+    await click(button("It's for Mum · Chennai"));
+    expect(switchPerson).toHaveBeenCalledWith("p1");
+    expect(push).toHaveBeenCalledWith("/");
+    expect(updateMe).not.toHaveBeenCalled();
+  });
+
   it("for someone else: leaves this profile alone and starts theirs with that city and nothing else filled in", async () => {
     await changeCity();
-    await click(button("Ordering for someone else"));
+    await click(button("Someone else"));
     expect(updateMe).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith("/people/new");
     expect(newPersonDetails()).toEqual({ city: "Chennai", address: "" });

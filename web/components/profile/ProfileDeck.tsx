@@ -86,7 +86,7 @@ export function ProfileDeck({ onDone, forSomeoneElse = false }: { onDone: () => 
             {q
               ? q.hint
               : forSomeoneElse
-                ? `Saving starts ordering for ${them}${cartCount(cart.view) > 0 ? " and empties your cart" : ""}. You can switch back any time.`
+                ? `Saving starts ordering for ${them}${cartCount(cart.view) > 0 ? " and empties your cart" : ""}. To switch back, change the delivery address in the profile.`
                 : "You can change these any time from your profile."}
           </p>
 
