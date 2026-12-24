@@ -55,6 +55,7 @@ export function PreviewDetails({
         <span className="label">TOTAL</span>
         <span className="font-display text-[22px] tabular-nums">{total}</span>
       </div>
+      <p className="mt-1 text-[13px] text-ink">Pay in cash on delivery</p>
       <p className="mt-2 text-[13px] text-ink-2">
         {preview.ordering_for && <strong className="font-medium text-ink">For {preview.ordering_for} · </strong>}
         {preview.delivery_address ?? (

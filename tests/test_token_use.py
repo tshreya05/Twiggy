@@ -31,7 +31,8 @@ def test_the_fixed_part_of_a_request_stays_small(client, chat, make_token):  # n
     chat(make_token(), "hello", llm)
     # Cutting these two once made Genie answer English in Hinglish and read its rules out to the user.
     assert "English to English" in llm.system and "Speak only\nto the user" in llm.system
-    assert len(llm.system) < 4900 and size(llm.tools) < 3200
+    assert "cash on delivery only" in llm.system
+    assert len(llm.system) < 5000 and size(llm.tools) < 3200
 
 
 def test_earlier_turns_are_resent_in_short_but_their_dishes_can_still_be_ordered(client, chat, make_token):  # noqa: F811

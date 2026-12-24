@@ -57,6 +57,7 @@ describe("Checkout", () => {
     await click("Review order");
     expect(placeOrder).not.toHaveBeenCalled();
     expect(host.textContent).toContain("12 Test Lane");
+    expect(host.textContent).toContain("Pay in cash on delivery");
     expect(host.textContent).not.toContain("the cart");
     await click("Place order");
     expect(placeOrder).toHaveBeenCalledTimes(1);

@@ -1,4 +1,5 @@
 import type { OrderStatus, OrderView } from "@/lib/api/types";
+import { formatINR } from "@/lib/format";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -31,6 +32,13 @@ export function minutesRemaining(placedAt: string, etaMin: number, now: number):
   const placed = Date.parse(placedAt);
   if (Number.isNaN(placed)) return Math.max(0, etaMin);
   return Math.max(0, Math.ceil((placed + etaMin * 60_000 - now) / 60_000));
+}
+
+/** Cash on delivery is the only way to pay. */
+export function paymentLine(status: OrderStatus, totalInr: number): string {
+  if (status === "CANCELLED") return "Cancelled, so there is nothing to pay.";
+  if (status === "DELIVERED") return "Cash on delivery";
+  return `Pay ${formatINR(totalInr)} in cash on delivery`;
 }
 
 export type StampKind = "ORDER PLACED" | "DELIVERED" | "CANCELLED";

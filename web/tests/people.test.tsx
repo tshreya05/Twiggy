@@ -59,6 +59,8 @@ beforeEach(() => {
   tokenStore.set("t");
 });
 afterEach(async () => {
+  // A cart refresh may still be on its way (the mock takes up to 350 ms); it must not land after the test environment is gone.
+  await act(() => new Promise<void>((r) => setTimeout(r, 400)));
   await act(async () => root.unmount());
   host.remove();
 });

@@ -6,7 +6,7 @@ import { Price } from "@/components/food/Price";
 import type { OrderView } from "@/lib/api/types";
 import {
   COUNT_MS, PRINT_MS, ROW_STEP_MS, STATUS_PILL, countStartMs, deliveredAt, formatReceiptDate, hasPrinted,
-  markPrinted, minutesRemaining, orderCode, prefersReducedMotion, stampFor,
+  markPrinted, minutesRemaining, orderCode, paymentLine, prefersReducedMotion, stampFor,
 } from "@/lib/receipt";
 
 export interface OrderReceiptProps {
@@ -155,7 +155,8 @@ export function OrderReceipt({ order, address }: OrderReceiptProps) {
               {stamp}
             </span>
           </div>
-          <p className="mt-2 text-[12px] text-ink-2">No delivery fee or taxes in this demo.</p>
+          <p className="mt-2 text-[13px] text-ink">{paymentLine(order.status, order.total_inr)}</p>
+          <p className="mt-1 text-[12px] text-ink-2">No delivery fee or taxes in this demo.</p>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-4 text-[13px] leading-snug">

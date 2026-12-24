@@ -60,6 +60,7 @@ describe("OrderReceipt", () => {
     ]);
     expect(section().textContent).toContain("Total₹816");
     expect(section().textContent).toContain("No delivery fee or taxes in this demo.");
+    expect(section().textContent).toContain("Pay ₹816 in cash on delivery");
     expect(section().textContent).not.toMatch(/GST|tax(?!es in this demo)|fee(?! or taxes)|discount|surcharge/i);
     expect(section().textContent).toContain("12 Lane 5, Pune");
   });
@@ -131,6 +132,8 @@ describe("OrderReceipt", () => {
     expect(stamp().textContent).toBe("CANCELLED");
     const total = [...host.querySelectorAll("span")].find((s) => s.textContent === "₹816" && s.className.includes("line-through"));
     expect(total).toBeTruthy();
+    expect(host.textContent).toContain("nothing to pay");
+    expect(host.textContent).not.toContain("in cash");
   });
 
   it("counts the total up to total_inr while printing", async () => {

@@ -76,6 +76,12 @@ chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
 Errors are always `{"error": CODE, "message": text}` with a 4xx status, e.g. `ALLERGEN`, `DIET`,
 `CLOSED_RESTAURANT`, `DIFFERENT_RESTAURANT` (409), `QUANTITY_LIMIT`, `UNAUTHENTICATED` (401).
 
+### Payment
+
+Orders are cash on delivery. Online payment is left out on purpose: the restaurants are demo data, and an assistant ordering
+over MCP couldn't complete a card or UPI step. It would fit between `preview_order` and `place_order`, as a payment link tied to
+the same confirmation.
+
 ## Get a test token
 
 ```bash

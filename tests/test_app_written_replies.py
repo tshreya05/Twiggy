@@ -35,11 +35,11 @@ def previewed(chat, make_token):  # noqa: F811
 def test_adding_takes_one_request_and_a_yes_takes_none(chat, previewed):  # noqa: F811
     t, conv, events = previewed(quantity=2)
     assert calls(events) == 1 and "preview_ready" in names(events) and "order" not in names(events)
-    assert "2 × Jeera Rice" in said(events) and "₹544" in said(events) and said(events).endswith("Shall I place the order?")
+    assert "2 × Jeera Rice" in said(events) and "₹544" in said(events) and said(events).endswith("cash on delivery. Shall I place the order?")
     before = orders()
     events, _ = chat(t, "yes", FakeLLM(), conv)
     assert calls(events) == 0 and orders() == before + 1
-    assert next(d for e, d in events if e == "order")["total_inr"] == 544 and "₹544" in said(events)
+    assert next(d for e, d in events if e == "order")["total_inr"] == 544 and "keep ₹544 ready in cash" in said(events)
     assert [d for e, d in events if e == "cart"][-1]["items"] == []
     llm = FakeLLM([text("Which one?")])  # a second yes has nothing left to place; the model sees what happened
     events, _ = chat(t, "yes", llm, conv)
