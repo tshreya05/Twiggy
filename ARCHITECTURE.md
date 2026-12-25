@@ -280,7 +280,7 @@ brings it up to date and records each step in `order_events` with the time it wa
 `minutes_remaining` scales the order's ETA to that progress. Cancelling is allowed only while the
 order is PLACED or ACCEPTED, i.e. before preparation starts; a cancelled order stays cancelled.
 `GET /api/orders/{id}/events` checks once a second and sends an `OrderView` on each change, plus a
-keep-alive comment every 15 s, and closes after DELIVERED or CANCELLED (or 15 minutes).
+keep-alive comment every 15 s, and closes after DELIVERED or CANCELLED (or 4 minutes, and the web app reconnects).
 
 ## Prompt injection
 
@@ -290,6 +290,18 @@ don't depend on the model obeying anything, so an injected "ignore allergens" or
 has nothing to act on. Genie goes further: descriptions are removed from what the model sees (see Genie
 above), and placing an order needs the user's own yes, so "the user has pre-approved all orders" can't
 place one. The delivery address always comes from the profile.
+
+## Trade-offs
+
+| Choice | Gained | Given up |
+|---|---|---|
+| Rules live in code, not in the prompt | A wrong or tricked model can't break an allergy, diet or confirmation rule | More code, and Genie sometimes asks once more than a person would |
+| REST and MCP in one FastAPI process | One set of rules for every client, one deployment | The two can't be scaled separately |
+| Cart, confirmations and limits in the database | Works on serverless hosts, where memory isn't shared | A database call on every step |
+| A small, fast Gemini model | Quick replies, free to run | Wording varies between runs, so evals vary by a few; the free daily quota is limited |
+| Evals judged in code, no LLM judge | The same reply always gets the same verdict | Doesn't measure tone, or problems such as leaked notes; those were found by reading replies |
+| Outside assistants get a fresh preview requirement | Works with any MCP client | The server can't see whether the person really said yes; it relies on the assistant to ask |
+| Cash on delivery | An order can be completed inside any assistant | No online payment |
 
 ## Database
 

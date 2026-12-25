@@ -16,6 +16,12 @@ not left to the model.
 
 Orders are simulated. The first request after a quiet spell can take a few seconds while the server wakes up.
 
+## Test logins
+
+- **Website:** choose "Create account" at https://orderwithtwiggy.vercel.app with any made-up email and a password of 8 or more
+  characters. No email is sent and nothing needs confirming. Set a diet and allergies, then start chatting.
+- **MCP server and API:** get a token with one request, no account needed. See [Get a test token](#get-a-test-token).
+
 ## Demo video (1 min 39 s)
 
 Claude orders dinner through the live MCP server, for a vegetarian customer with a peanut allergy. It shows the options, waits for a
@@ -56,6 +62,19 @@ The customer here is vegetarian, allergic to peanuts, in Pune, with a usual budg
 > by time of day, and ordering for someone else. Data: the team's **Twiggy Genie dataset v1** in `data/twiggy_v1`
 > (120 restaurants in 6 cities, 3,000 dishes; IDs kept as given). Eval intents: `evals/intents.json`.
 
+## Feature status
+
+| Feature | Status |
+|---|---|
+| 8 MCP tools with typed input and output, bearer token per user | Done, live |
+| Diet, allergy, budget and confirmation rules, enforced in code | Done, live |
+| Genie chat: streaming replies, tool trace, cart, preview, order tracker | Done, live |
+| Evals: 40 requests, checked in code | Done, 39 of 40, 0 violations |
+| Hinglish, voice in and out, suggestions by time of day, ordering for someone else | Done, live |
+| Payment | Cash on delivery only |
+| Orders and delivery progress | Simulated |
+| Group orders, suggestions by weather | Not built |
+
 ## Run locally
 
 ```bash
@@ -77,7 +96,7 @@ To use this backend instead, create `web/.env.local` with `NEXT_PUBLIC_USE_MOCK=
 
 Genie needs `GEMINI_API_KEY` in `.env`. The default model is `gemini-3.5-flash-lite`: it answers in a few
 seconds and its free daily quota covers a demo. Larger models allow only ~20 free requests a day, and one
-chat turn uses 2–6 requests. Change it with `GEMINI_MODEL`.
+chat message uses up to 4 requests in the evals, usually 1 or 2. Change it with `GEMINI_MODEL`.
 
 ### REST API (used by the web app; same bearer token as `/mcp`)
 
@@ -197,7 +216,7 @@ and orders, totals against stated limits, nothing ordered before a "yes", a ques
 the extra confirmation above ₹2,000, and injected restaurant text having no effect.
 
 ```bash
-python -m evals.run                    # all 40 (about 15 minutes on the free tier)
+python -m evals.run                    # all 40 (about 10 minutes on the free tier)
 python -m evals.run --ids 1,5,6 --delay 6
 ```
 
@@ -275,6 +294,20 @@ Set it in the API project under Settings → Functions → Function Region.
 Variable and region changes only apply after a redeploy. Check the live MCP server with
 `python scripts/mcp_smoke.py https://orderwithgenie.vercel.app`. The first request after a quiet spell is slower while the API and
 Neon wake up. (`render.yaml` is an alternative setup for Render.)
+
+## AI usage log
+
+This project was built with AI help throughout.
+
+| Tool | Role | Used for |
+|---|---|---|
+| Claude Code (Opus 5.5, then Opus 5.6) | Vibe coder | Vibe coding: the server, web app, tests and documents |
+| Gemini (`gemini-3.5-flash-lite`) | LLM | The model behind Genie, the chat agent in the product |
+| Sarvam AI | Speech | Voice to text, and Genie's spoken replies, in the product |
+
+**How AI output was checked:** automated tests on every push (SQLite and Postgres), 40 eval requests judged in code rather than by a
+model, a real MCP client and MCP Inspector against the live server, and use of the live site by hand. What went wrong and what changed:
+[evals/failure_log.md](evals/failure_log.md).
 
 ## Docs
 
