@@ -27,7 +27,7 @@ Orders are simulated. The first request after a quiet spell can take a few secon
 Claude orders dinner through the live MCP server, for a vegetarian customer with a peanut allergy. It shows the options, waits for a
 "yes" to the preview, ignores a restaurant's planted text, and is refused a dish with peanut. Captions, no sound.
 
-[![Watch the demo: Claude places a Twiggy order](docs/screenshots/demo.jpg)](https://github.com/tshreya05/Twiggy/blob/main/docs/demo.mp4)
+[![Watch the demo: Claude places a Twiggy order](docs/screenshots/demo.jpg)](https://orderwithtwiggy.vercel.app/demo.mp4)
 
 ## Screenshots
 
