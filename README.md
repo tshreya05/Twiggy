@@ -16,6 +16,13 @@ not left to the model.
 
 Orders are simulated. The first request after a quiet spell can take a few seconds while the server wakes up.
 
+## Demo video (1 min 39 s)
+
+Claude orders dinner through the live MCP server, for a vegetarian customer with a peanut allergy. It shows the options, waits for a
+"yes" to the preview, ignores a restaurant's planted text, and is refused a dish with peanut. Captions, no sound.
+
+[![Watch the demo: Claude places a Twiggy order](docs/screenshots/demo.jpg)](https://github.com/tshreya05/Twiggy/blob/main/docs/demo.mp4)
+
 ## Screenshots
 
 The customer here is vegetarian, allergic to peanuts, in Pune, with a usual budget of ₹500.
