@@ -85,6 +85,43 @@ describe("voice input", () => {
     expect(stopSpeech).toHaveBeenCalled(); // Genie goes quiet before the microphone opens
   });
 
+  it("shows that it hears the user, and warns when it hears nothing", async () => {
+    let loud = 0;
+    const close = vi.fn(async () => {});
+    vi.stubGlobal("AudioContext", class {
+      state = "running";
+      createAnalyser = () => ({ fftSize: 0, getByteTimeDomainData: (a: Uint8Array) => a.fill(128 + loud) });
+      createMediaStreamSource = () => ({ connect: vi.fn() });
+      close = close;
+    });
+    const tallest = () => Math.max(...[...host.querySelectorAll<HTMLElement>("[style*=scaleY]")].map((b) => Number(/scaleY\((.+)\)/.exec(b.style.transform)![1])));
+    await render();
+    await click("Speak your message");
+    await pass(1000);
+    expect(tallest()).toBe(0.15);
+    expect(host.textContent).not.toContain("can't hear you");
+    await pass(4000);
+    expect(host.textContent).toContain("can't hear you");
+    loud = 20;
+    await pass(200);
+    expect(tallest()).toBeGreaterThan(0.8);
+    expect(host.textContent).not.toContain("can't hear you");
+    loud = 0;
+    await pass(6000); // a pause after speaking is not a problem
+    expect(host.textContent).not.toContain("can't hear you");
+    await click("Finish recording");
+    expect(close).toHaveBeenCalled();
+    expect(box().value).toBe("masala dosa under 300");
+  });
+
+  it("makes no claim about sound when the browser can't measure it", async () => {
+    await render();
+    await click("Speak your message");
+    await pass(8000);
+    expect(host.textContent).toContain("Speak now");
+    expect(host.textContent).not.toContain("can't hear you");
+  });
+
   it("stops by itself at the time limit", async () => {
     await render();
     await click("Speak your message");

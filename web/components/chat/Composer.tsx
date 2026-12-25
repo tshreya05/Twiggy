@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { ArrowUp, LoaderCircle, Mic, Square, X } from "lucide-react";
+import { ArrowUp, Check, LoaderCircle, Mic, Square, X } from "lucide-react";
+import { SoundLevel } from "@/components/chat/SoundLevel";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { formatCountdown } from "@/lib/countdown";
@@ -73,7 +74,9 @@ export function Composer() {
             setDraft(e.target.value);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Tell Genie what you're craving"
+          placeholder={
+            listening ? "Listening…" : voice.state === "working" ? "Writing what you said…" : "Tell Genie what you're craving"
+          }
           aria-label="Message Genie"
           className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-ink placeholder:text-ink-3 focus:outline-none"
         />
@@ -97,13 +100,13 @@ export function Composer() {
               void (listening ? voice.finish() : voice.start());
             }}
             className={`inline-flex h-10 min-w-10 items-center justify-center rounded-sm border ${
-              listening ? "border-chili text-chili" : "border-rule text-ink hover:border-ink disabled:text-ink-3"
+              listening ? "border-chili bg-chili text-paper hover:bg-ink" : "border-rule text-ink hover:border-ink disabled:text-ink-3"
             }`}
           >
             <Icon
-              icon={busy ? LoaderCircle : Mic}
+              icon={busy ? LoaderCircle : listening ? Check : Mic}
               size={18}
-              className={busy ? "motion-safe:animate-spin" : listening ? "motion-safe:animate-pulse" : ""}
+              className={busy ? "motion-safe:animate-spin" : ""}
             />
           </button>
         )}
@@ -132,11 +135,15 @@ export function Composer() {
         {listening ? "Listening" : voice.state === "working" ? "Turning speech into text" : ""}
       </p>
       {(listening || busy) && (
-        <p aria-hidden="true" className="mt-2 text-[13px] tabular-nums text-ink-2">
-          {voice.state === "starting" && "Allow the microphone to speak. "}
-          {listening && `Listening, ${formatCountdown((MAX_SECONDS - voice.seconds) * 1000)} left. Tap the microphone when done. `}
-          {voice.state === "working" ? "Turning speech into text…" : "Audio goes to Sarvam AI to become text."}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] tabular-nums text-ink-2">
+          {listening && <SoundLevel level={voice.level} />}
+          <p aria-hidden="true">
+            {voice.state === "starting" && "Allow the microphone to speak. "}
+            {listening &&
+              `Speak now, ${formatCountdown((MAX_SECONDS - voice.seconds) * 1000)} left. Tap the tick and your words appear in the box. `}
+            {voice.state === "working" ? "Turning speech into text…" : "Audio goes to Sarvam AI to become text."}
+          </p>
+        </div>
       )}
       {voice.problem && (
         <Notice tone="error" className="mt-2">

@@ -80,6 +80,8 @@ export function useVoice(onText: (text: string) => void) {
     setState("idle");
   }, []);
 
+  const level = useCallback(() => recording.current?.level() ?? null, []);
+
   useEffect(() => {
     if (state !== "listening") return;
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -90,5 +92,5 @@ export function useVoice(onText: (text: string) => void) {
     if (state === "listening" && seconds >= MAX_SECONDS) void finish();
   }, [state, seconds, finish]);
 
-  return { state, seconds, problem, start, finish, cancel, clearProblem: () => setProblem(null) };
+  return { state, seconds, problem, level, start, finish, cancel, clearProblem: () => setProblem(null) };
 }

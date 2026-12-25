@@ -22,7 +22,32 @@ export function micProblem(err: unknown): string {
   return "The microphone couldn't be started. It may be in use by another app.";
 }
 
+/** Measures how loud the microphone is. Nothing is stored; if the browser can't do it, recording still works. */
+function meter(stream: MediaStream): { level(): number | null; close(): void } {
+  try {
+    const audio = new AudioContext();
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 512;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    if (audio.state === "suspended") void audio.resume().catch(() => {});
+    const samples = new Uint8Array(analyser.fftSize);
+    return {
+      level() {
+        if (audio.state !== "running") return null;
+        analyser.getByteTimeDomainData(samples);
+        const power = samples.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / samples.length;
+        return Math.min(1, Math.sqrt(power) * 6); // ordinary speech fills most of the scale
+      },
+      close: () => void audio.close().catch(() => {}),
+    };
+  } catch {
+    return { level: () => null, close: () => {} };
+  }
+}
+
 export interface Recording {
+  /** How loud it is now, from 0 to 1, or null when the browser can't tell. */
+  level(): number | null;
   /** Ends the recording. Resolves to the clip, or null when it was too short to hold any speech. */
   stop(): Promise<Blob | null>;
   /** Throws the recording away. */
@@ -44,11 +69,14 @@ export async function startRecording(): Promise<Recording> {
     });
     const startedAt = Date.now();
     recorder.start();
+    const sound = meter(stream);
     const end = () => {
+      sound.close();
       if (recorder.state !== "inactive") recorder.stop();
       release();
     };
     return {
+      level: sound.level,
       async stop() {
         const long = Date.now() - startedAt >= MIN_MS;
         end();
