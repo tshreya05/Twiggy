@@ -4,15 +4,17 @@ Bearer tokens are HS256 JWTs: sub = user id, aud = "twiggy". The same token work
 REST API and for the MCP server at /mcp.
 """
 
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.models import DIETS, User
+from app.db.models import DIETS, LoginAttempt, User, utcnow
 from app.services.allergens import canonical_list
 from app.services.errors import TwiggyError
 from app.services.geo import city_centre, normalise_city
@@ -58,6 +60,7 @@ def create_user(db: Session, *, diet: str, allergens: list[str], city: str, budg
 # ---------------------------------------------------------------- accounts (web sign-up / login)
 
 MIN_PASSWORD = 8
+MAX_WRONG_PASSWORDS, LOGIN_WINDOW = 10, timedelta(minutes=15)  # per email
 DEFAULT_PROFILE = dict(diet="veg", allergens=[], city="Bengaluru", budget=500)  # edited in onboarding
 
 
@@ -104,12 +107,33 @@ def signup(db: Session, *, email: str, password: str, name: str) -> User:
                        **DEFAULT_PROFILE)
 
 
+def _count_attempt(db: Session, email: str) -> str:
+    """Counts this login as failed until it succeeds, or refuses it. Returns the key its attempts are stored under.
+
+    It is counted before the password is checked, so many guesses sent at once can't slip past the limit. Emails without
+    an account count too, so the limit doesn't reveal which ones have one. A refused try isn't counted: the wait doesn't grow.
+    """
+    key = hmac.new(get_settings().jwt_secret.encode(), email.encode(), hashlib.sha256).hexdigest()
+    now = utcnow()
+    db.execute(delete(LoginAttempt).where(LoginAttempt.created_at <= now - LOGIN_WINDOW))
+    attempt = LoginAttempt(key=key, created_at=now)
+    db.add(attempt)
+    db.commit()  # kept even though a wrong password raises
+    if db.scalar(select(func.count()).select_from(LoginAttempt).where(LoginAttempt.key == key)) > MAX_WRONG_PASSWORDS:
+        db.delete(attempt)
+        db.commit()
+        raise TwiggyError("TOO_MANY_ATTEMPTS", "Too many wrong passwords. Please try again in 15 minutes.", status=429)
+    return key
+
+
 def login(db: Session, *, email: str, password: str) -> User:
+    key = _count_attempt(db, email.strip().lower())
     user = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
     # Same message, and a bcrypt check either way, whether the email or the password is wrong.
     ok = check_password(password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not ok:
         raise TwiggyError("INVALID_CREDENTIALS", "That email and password don't match.", status=401)
+    db.execute(delete(LoginAttempt).where(LoginAttempt.key == key))
     return user
 
 

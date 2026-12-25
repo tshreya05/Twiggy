@@ -211,6 +211,16 @@ class SpokenReply(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class LoginAttempt(Base):
+    """A login that hasn't succeeded, for the limit in services/auth.py. `key` is a keyed hash of the email typed."""
+
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Conversation(Base):
     """A Genie chat. `contents` is the model-facing history (Gemini format); `state` holds what the code
     needs to enforce confirmation: the turn counter and the preview the user was last shown."""

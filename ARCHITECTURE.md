@@ -61,6 +61,7 @@ holds no business rules; it resolves the user from the token and calls a service
   not in chat history.
 - **confirmations** — id, user_id, cart_hash, total, high_value flag, expires_at, used_at.
 - **orders** (item snapshot, total, ETA, status) + **order_events** (status history).
+- **login_attempts** — keyed hash of the email, time. Only failed logins from the last 15 minutes matter.
 - **people** — who the account orders for: name, city, address, diet, allergens, budget, `is_me`, `is_active`. Empty
   until someone else is added.
 - **order_people** — who an order was for, when not the account holder. The name is a copy, so it survives removal.
@@ -78,7 +79,9 @@ missing or is one of the example values in this repository.
 
 Passwords are hashed with bcrypt (minimum 8 characters, at most 72 bytes). A login with an unknown
 email returns the same error as a wrong password and still runs a bcrypt check, so neither the
-message nor the timing reveals which emails have accounts. The web app is on another origin in
+message nor the timing reveals which emails have accounts. After 10 wrong passwords for one email within 15
+minutes, logins for it are refused (HTTP 429) until the oldest is 15 minutes old. Attempts are counted in the
+database, under a keyed hash of the email, because server memory isn't shared between instances. The web app is on another origin in
 development, so CORS allows the origins in `CORS_ORIGINS` (bearer tokens only, no cookies).
 
 ## ETA formula
