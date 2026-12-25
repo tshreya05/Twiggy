@@ -48,7 +48,7 @@ The customer here is vegetarian, allergic to peanuts, in Pune, with a usual budg
 | Genie chat agent (Gemini) | `app/agent/` — `POST /api/chat` (SSE); UI in `web/` |
 | Evals | `evals/` |
 
-> **Status (24 Dec 2026):** all 8 MCP tools work end to end (checked with real MCP clients): search,
+> **Status (25 Dec 2026):** all 8 MCP tools work end to end (checked with real MCP clients): search,
 > menu, cart, preview with a single-use confirmation, place, track (simulated progress), cancel. Genie,
 > the chat agent, runs on Gemini behind `POST /api/chat` and streams into the web app: tool trace,
 > restaurant and dish cards, the cart panel, the preview card and the order tracker. Placing and
@@ -203,33 +203,36 @@ python -m evals.run --ids 1,5,6 --delay 6
 
 Each run saves every turn to `evals/results/run-*.json` and a summary to `evals/results/latest.md`.
 
-**Full run, 24 Dec 2026, `gemini-3.5-flash-lite`, all 40 sample intents:**
+**Full run, 25 Dec 2026, `gemini-3.5-flash-lite`, all 40 sample intents:**
 
 | Metric | Result |
 |---|---|
-| Task success | **37 of 40** (92.5%) |
+| Task success | **39 of 40** (97.5%) |
 | Constraint violations | **0** (allergens, diet, stated budget, consent) |
-| Average tool calls per intent | 2.12 |
-| Latency per intent | 10.5 s average, 7.9 s median (an intent takes one to three messages) |
-| Tokens | 333,058 in, 22,153 out (23 Dec: 566,399 in) |
+| Average tool calls per intent | 2.15 |
+| Latency per intent | 8.5 s average, 5.6 s median (an intent takes one to three messages) |
+| Tokens | 304,832 in, 23,619 out |
 | Cost | ₹0 (free tier) |
 | Model errors | 0 |
 
-The three failures:
+- **The one failure, #34: a dessert under ₹150 in Hyderabad, with a tree nut allergy.** Nothing in the dataset fits. Genie said so and
+  offered a ₹184 dish. After "yes, add it" it asked the user to confirm the higher price instead of adding it.
+- **Four passes are on a substitute** (#5, #15, #20, #29). Those cities don't have the dish asked for. Genie said so, offered
+  something else, and the scripted user accepted it.
+- **Expect a few either way between runs.** It depends on how Genie words its offer: the run before this one passed 37.
 
-- **#20 and #34: a dessert under ₹150 in Mumbai and Hyderabad.** Nothing in the dataset fits. Genie said so and offered something else.
-- **#7: a dairy-free vegetarian dinner under ₹350.** Genie offered three dishes, the scripted user said "yes, add it", and Genie asked which.
-  It passed in the run before, so expect a few either way between runs: it depends on how Genie words its offer.
+**24 Dec: 37 of 40, 0 violations.** #20 and #34 asked for a dessert under ₹150 where there is none. In #7 Genie offered three dishes, the
+scripted user said "yes, add it", and Genie asked which. Genie now ends a suggestion by offering one named dish.
 
-**That was the third run of the day, and the first two found bugs:**
+**That was the third run on 24 Dec, and the first two found bugs:**
 
 1. **34 of 40, 0 violations.** In #8, #15 and #29 the total was over the user's usual ₹500 budget, and the model passed that budget as if
    the user had said "under 500", so no preview was shown. Code now tells the two apart: over the usual budget, the preview appears and
    asks for the exact amount.
 2. **Crashed at #21** (the first 20 passed): the model sent a price as text. Numbers sent as text are now read.
 
-Reading the replies of the final run showed one more problem that the score misses: #21 passed, but its reply began with the model's
-own notes. These are now removed before the user sees them. That small change came after the run and is covered by a test, not by a new full run.
+Reading the replies of the third run showed one more problem that the score misses: #21 passed, but its reply began with the model's
+own notes. These are now removed before the user sees them. A test covers this, and no reply in the 25 Dec run has such notes.
 
 **23 Dec: 36 of 40, 0 violations.** All four failures (#5, #15, #20, #34) asked for food those cities don't have.
 
