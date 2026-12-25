@@ -129,9 +129,20 @@ python scripts/client_config.py                      # veg, peanut allergy, Pune
 python scripts/client_config.py --diet nonveg --allergens shellfish --city Chennai --budget 800
 ```
 
-**MCP Inspector**: `npx @modelcontextprotocol/inspector`, transport **Streamable HTTP**, URL
-`http://localhost:8000/mcp`, then under *Authentication* add the header `Authorization` =
-`Bearer <token>`. Connect → Tools → List Tools. (The server allows Inspector's browser origin.)
+**MCP Inspector**: save this as `twiggy-mcp.json` (git ignores that name, because it holds a token):
+
+```json
+{ "mcpServers": { "twiggy": { "type": "streamable-http", "url": "https://orderwithgenie.vercel.app/mcp",
+                              "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+Then run `npx @modelcontextprotocol/inspector --config twiggy-mcp.json`, switch **twiggy** on and open **Tools**.
+
+Tested with Inspector 2.13.0 on the live server, 25 Dec 2026, as a vegetarian customer with a peanut allergy: search → menu →
+a peanut dish refused → add → a made-up confirmation refused → preview → place → the same confirmation refused → track.
+Below, the order in Inspector:
+
+![MCP Inspector connected to the live server: the 8 tools, and track_order showing the placed order](docs/screenshots/inspector.jpg)
 
 **Cursor**: in `~/.cursor/mcp.json`:
 

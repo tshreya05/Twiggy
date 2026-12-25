@@ -8,11 +8,13 @@ MCP Inspector, Cursor and Claude Desktop. Tokens last 7 days; run it again for a
 
 import argparse
 import json
+import sys
 
 import httpx
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows can't write "₹" to a file otherwise
     ap = argparse.ArgumentParser()
     ap.add_argument("base", nargs="?", default="http://localhost:8000")
     ap.add_argument("--diet", default="veg", choices=["veg", "jain", "eggetarian", "nonveg"])
@@ -32,9 +34,9 @@ def main() -> None:
 
     print(f"Test user: {profile}\n")
     print("== MCP Inspector ==")
-    print("Run:  npx @modelcontextprotocol/inspector")
-    print(f"Transport: Streamable HTTP   URL: {url}")
-    print(f"Authentication > Header name: Authorization   Value: Bearer {token}\n")
+    print("Save as twiggy-mcp.json, then run:  npx @modelcontextprotocol/inspector --config twiggy-mcp.json")
+    print(json.dumps({"mcpServers": {"twiggy": {"type": "streamable-http", "url": url,
+                                                "headers": {"Authorization": f"Bearer {token}"}}}}, indent=2), "\n")
 
     print("== Cursor (~/.cursor/mcp.json or .cursor/mcp.json) ==")
     print(json.dumps({"mcpServers": {"twiggy": {"url": url, "headers": {"Authorization": f"Bearer {token}"}}}},
