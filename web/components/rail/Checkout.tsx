@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PreviewDetails } from "@/components/orders/PreviewDetails";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
@@ -8,6 +8,7 @@ import { ApiError, MESSAGES } from "@/lib/api/errors";
 import type { PreviewOrder } from "@/lib/api/types";
 import { checkoutProblem, isBlocked, sameCart } from "@/lib/checkout";
 import { useGenie } from "@/lib/state/GenieProvider";
+import { ReviewRequest } from "./ReviewRequest";
 
 /**
  * Cart → "Review order" → preview → "Place order". `children` is the editable cart, hidden during the review.
@@ -44,6 +45,16 @@ export function Checkout({ children }: { children: ReactNode }) {
   }
 
   const start = () => void run(async () => setPreview(await previewOrder()));
+
+  // "Place order" in the phone's cart bar comes straight here. A blocked cart stays on the cart, which says why.
+  const requested = useContext(ReviewRequest);
+  const handled = useRef(requested);
+  useEffect(() => {
+    if (requested === handled.current) return;
+    handled.current = requested;
+    if (cart.view && !isBlocked(cart.view)) start();
+  });
+
   const notice = problem && <Notice tone="error">{problem}</Notice>;
 
   if (!review) {

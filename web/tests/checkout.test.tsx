@@ -17,6 +17,7 @@ vi.mock("@/lib/state/GenieProvider", () => ({
 }));
 
 import { Checkout } from "@/components/rail/Checkout";
+import { MobileSheet } from "@/components/rail/MobileSheet";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -122,6 +123,49 @@ describe("Checkout", () => {
     await click("Place order");
     expect(host.textContent).toContain("the cart");
     expect(host.querySelector("[role=alert]")!.textContent).toContain("nothing was ordered");
+  });
+});
+
+describe("the phone's cart bar", () => {
+  const bar = (canOrder = true, busy = false) =>
+    act(() =>
+      root.render(
+        <MobileSheet summary="Cart · ₹272 · 1 item" canOrder={canOrder} busy={busy}>
+          <Checkout><p>the cart</p></Checkout>
+        </MobileSheet>,
+      ),
+    );
+
+  it("goes straight to the summary, and orders only from there", async () => {
+    bar();
+    expect(previewOrder).not.toHaveBeenCalled();
+    await click("Place order");
+    expect(previewOrder).toHaveBeenCalledTimes(1);
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Review your order");
+    await click("Place order");
+    expect(placeOrder).toHaveBeenCalledWith("cnf_1", null);
+  });
+
+  it("shows the cart, not a summary, when the cart can't be ordered", async () => {
+    view = cartOf(1, { violations: [{ kind: "allergen", message: "contains peanut", dish_id: "D0853" }] });
+    bar();
+    await click("Place order");
+    expect(previewOrder).not.toHaveBeenCalled();
+    expect(host.querySelector("[aria-expanded=true]")).not.toBeNull();
+    expect(host.textContent).toContain("the cart");
+  });
+
+  it("opens the cart for editing, waits for Genie, and offers nothing for an empty cart", async () => {
+    bar();
+    await click("Cart · ₹272 · 1 item");
+    expect(host.querySelector("[aria-expanded=true]")).not.toBeNull();
+    expect(button("Place order")).toBeUndefined();
+    await click("Cart · ₹272 · 1 itemClose");
+    bar(true, true);
+    expect(button("Place order")!.disabled).toBe(true);
+    bar(false);
+    expect(button("Place order")).toBeUndefined();
   });
 });
 
